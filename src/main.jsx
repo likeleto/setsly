@@ -1,18 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 
 const STORAGE_KEY = 'setsly-workouts-v1';
 const exercises = ['Подтягивания', 'Отжимания', 'Брусья', 'Приседания'];
-const emptyData = { current: [], history: [] };
+const emptyData = { active: false, current: [], history: [] };
+const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 function loadData() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved && Array.isArray(saved.current) && Array.isArray(saved.history) ? saved : emptyData;
+    if (saved && Array.isArray(saved.current) && Array.isArray(saved.history)) {
+      return { ...saved, active: saved.active === true || saved.current.length > 0 };
+    }
   } catch {
     return emptyData;
   }
+  return emptyData;
 }
 
 function plural(number, forms) {
@@ -21,11 +26,157 @@ function plural(number, forms) {
   return forms[n > 10 && n < 20 ? 2 : last === 1 ? 0 : last >= 2 && last <= 4 ? 1 : 2];
 }
 
+function setLabel(count) {
+  return plural(count, ['подход', 'подхода', 'подходов']);
+}
+
+function Home({ active, history, onStart, onHistory }) {
+  const now = new Date();
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+  const recent = history.filter(({ completedAt }) => {
+    const date = new Date(completedAt);
+    return date >= weekStart && date <= now;
+  });
+  const workoutCount = recent.length;
+  const setCount = recent.reduce((total, workout) => total + workout.sets.length, 0);
+  const latest = history[0];
+
+  return (
+    <>
+      <section className="card overview" aria-labelledby="stats-title">
+        <h2 id="stats-title">За последние 7 дней</h2>
+        <div className="stats">
+          <div><strong>{workoutCount}</strong><span>{plural(workoutCount, ['тренировка', 'тренировки', 'тренировок'])}</span></div>
+          <div><strong>{setCount}</strong><span>{setLabel(setCount)}</span></div>
+        </div>
+        <p className="latest-workout">
+          {latest ? (
+            <>Последняя тренировка · <time dateTime={latest.completedAt}>{dateFormat.format(new Date(latest.completedAt))}</time></>
+          ) : 'Пока нет завершённых тренировок'}
+        </p>
+      </section>
+      <div className="home-actions">
+        <button className="button button-primary" type="button" onClick={onStart}>
+          {active ? 'Продолжить тренировку' : 'Начать тренировку'}
+        </button>
+        <button className="button button-secondary" type="button" onClick={onHistory}>
+          История тренировок <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+function SetList({ sets }) {
+  return (
+    <ol className="set-list">
+      {sets.map((set, index) => (
+        <li className="set-item" key={index}>
+          <span>{set.exercise}</span>
+          <strong>{set.reps} <small>повт.</small></strong>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onUndo, onFinish }) {
+  const value = Number(reps);
+  const validReps = /^[0-9]+$/.test(reps) && Number.isSafeInteger(value) && value > 0;
+
+  function addSet(event) {
+    event.preventDefault();
+    if (validReps) onAddSet({ exercise, reps: value });
+  }
+
+  return (
+    <>
+      <section className="card tracker" aria-labelledby="new-set-title">
+        <h2 id="new-set-title">Новый подход</h2>
+        <form onSubmit={addSet}>
+          <fieldset>
+            <legend>Упражнение</legend>
+            <div className="exercise-grid">
+              {exercises.map((item) => (
+                <button
+                  className="exercise-option"
+                  type="button"
+                  aria-pressed={exercise === item}
+                  key={item}
+                  onClick={() => onExerciseChange(item)}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="input-label" htmlFor="reps">Повторения</label>
+          <div className="reps-row">
+            <input
+              id="reps"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="0"
+              value={reps}
+              onChange={(event) => onRepsChange(event.target.value.replace(/\D/g, ''))}
+            />
+            <button className="button button-primary" type="submit" disabled={!validReps}>Добавить подход</button>
+          </div>
+        </form>
+      </section>
+
+      <section className="current-section" aria-labelledby="current-title">
+        <h2 id="current-title">Подходы <span className="count-badge" aria-live="polite">{sets.length}</span></h2>
+        {sets.length > 0 ? <SetList sets={sets} /> : <p className="empty-state">Подходов пока нет.</p>}
+        {sets.length > 0 && (
+          <button className="undo-button" type="button" onClick={onUndo}>Удалить последний подход</button>
+        )}
+        <button className="button button-secondary finish-button" type="button" disabled={!sets.length} onClick={onFinish}>
+          Завершить тренировку
+        </button>
+      </section>
+    </>
+  );
+}
+
+function History({ history, openLatest }) {
+  if (!history.length) return <p className="empty-state">Завершённых тренировок пока нет.</p>;
+
+  return (
+    <div className="history-list">
+      {history.map((workout, index) => {
+        const date = new Date(workout.completedAt);
+        return (
+          <details className="card history-card" key={`${workout.completedAt}-${index}`} open={openLatest && index === 0}>
+            <summary>
+              <span className="history-summary">
+                <time dateTime={workout.completedAt}>{dateFormat.format(date)} · {timeFormat.format(date)}</time>
+                <span>{workout.sets.length} {setLabel(workout.sets.length)}</span>
+              </span>
+              <span className="history-toggle" aria-hidden="true"><span>+</span><span>−</span></span>
+            </summary>
+            <SetList sets={workout.sets} />
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
 function App() {
   const [data, setData] = useState(loadData);
+  const [screen, setScreen] = useState('home');
+  const [openLatest, setOpenLatest] = useState(false);
   const [exercise, setExercise] = useState(exercises[0]);
   const [reps, setReps] = useState('');
   const [storageError, setStorageError] = useState(false);
+  const heading = useRef(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current.focus({ preventScroll: true });
+  }, [screen]);
 
   function updateData(next) {
     setData(next);
@@ -37,59 +188,60 @@ function App() {
     }
   }
 
-  function addSet(event) {
-    event.preventDefault();
-    const value = Number(reps);
-    if (!/^\d+$/.test(reps) || !Number.isSafeInteger(value) || value <= 0) return;
-    updateData({ ...data, current: [...data.current, { exercise, reps: value }] });
+  function startWorkout() {
+    if (!data.active) updateData({ ...data, active: true });
+    setScreen('workout');
+  }
+
+  function addSet(set) {
+    updateData({ ...data, current: [...data.current, set] });
     setReps('');
   }
 
   function finishWorkout() {
     if (!data.current.length) return;
-    updateData({ current: [], history: [{ completedAt: new Date().toISOString(), sets: data.current }, ...data.history] });
+    const workout = { completedAt: new Date().toISOString(), sets: data.current };
+    updateData({ active: false, current: [], history: [workout, ...data.history] });
+    setReps('');
+    setOpenLatest(true);
+    setScreen('history');
   }
 
-  const validReps = /^\d+$/.test(reps) && Number.isSafeInteger(Number(reps)) && Number(reps) > 0;
-  const count = data.current.length;
+  const title = { home: 'Setsly', workout: 'Тренировка', history: 'История' }[screen];
 
   return (
-    <main className="app-shell">
+    <>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="Setsly — наверх"><span className="brand-mark">S<span>.</span></span><span>setsly</span></a>
-        <span className="top-label"><span className="status-dot" /> ТВОЙ ТРЕКЕР</span>
+        <div className="app-shell header-content">
+          {screen !== 'home' && (
+            <button className="back-button" type="button" aria-label="Назад на главную" onClick={() => setScreen('home')}>←</button>
+          )}
+          <h1 className={screen === 'home' ? 'brand' : undefined} ref={heading} tabIndex={-1}>{title}</h1>
+        </div>
       </header>
-
-      <section id="top" className="intro">
-        <div className="eyebrow"><span className="tiny-line" /> ТВОЯ ТРЕНИРОВКА</div>
-        <h1>Каждый подход<br /><em>имеет значение.</em></h1>
-        <p>Записывай по ходу тренировки.<br />Остальное мы сохраним.</p>
-      </section>
-
-      {storageError && <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>}
-
-      <section className="tracker card" aria-labelledby="new-set-title">
-        <div className="section-heading"><div><span className="section-kicker">01 / ЗАПИСЬ</span><h2 id="new-set-title">Новый подход</h2></div><span className="heading-icon" aria-hidden="true">↗</span></div>
-        <form onSubmit={addSet}>
-          <fieldset><legend>Упражнение</legend><div className="exercise-grid">{exercises.map((item, index) => <button className={`exercise-option ${exercise === item ? 'selected' : ''}`} type="button" aria-pressed={exercise === item} key={item} onClick={() => setExercise(item)}><span className="option-index">0{index + 1}</span><span>{item}</span><span className="option-check">{exercise === item ? '●' : '○'}</span></button>)}</div></fieldset>
-          <label className="input-label" htmlFor="reps">Повторения</label>
-          <div className="reps-row"><div className="input-wrap"><input id="reps" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="0" value={reps} onChange={(event) => setReps(event.target.value.replace(/\D/g, ''))} /><span>повт.</span></div><button className="add-button" type="submit" disabled={!validReps}><span className="plus">+</span><span>Добавить<br />подход</span></button></div>
-        </form>
-      </section>
-
-      <section className="current-section" aria-labelledby="current-title">
-        <div className="list-heading"><div><span className="section-kicker">02 / СЕЙЧАС</span><h2 id="current-title">Текущая тренировка</h2></div><span className="count-badge">{count}</span></div>
-        {count === 0 ? <div className="empty-current"><span className="empty-symbol">✳</span><div><strong>Здесь пока пусто</strong><p>Добавь первый подход, чтобы начать.</p></div></div> : <ol className="set-list">{data.current.map((set, index) => <li className="set-item" key={index}><span className="set-number">{String(index + 1).padStart(2, '0')}</span><span className="set-name">{set.exercise}</span><span className="set-reps">{set.reps} <small>повт.</small></span></li>)}</ol>}
-        <button className="undo-button" type="button" disabled={!count} onClick={() => updateData({ ...data, current: data.current.slice(0, -1) })}><span aria-hidden="true">↶</span> Удалить последний подход</button>
-        <button className="finish-button" type="button" disabled={!count} onClick={finishWorkout}>Завершить тренировку <span aria-hidden="true">↗</span></button>
-      </section>
-
-      <section className="history-section" aria-labelledby="history-title">
-        <div className="list-heading"><div><span className="section-kicker">03 / АРХИВ</span><h2 id="history-title">История тренировок</h2></div><span className="history-count">{String(data.history.length).padStart(2, '0')}</span></div>
-        {data.history.length === 0 ? <div className="empty-history"><span aria-hidden="true">✳</span><p>Здесь появятся твои<br />завершённые тренировки.</p></div> : <div className="history-list">{data.history.map((workout, index) => <article className="history-card" key={`${workout.completedAt}-${index}`}><div className="history-card-header"><div><span className="history-date-label">ТРЕНИРОВКА</span><h3>{new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(workout.completedAt))}</h3></div><span className="history-arrow">↗</span></div><div className="history-sets">{workout.sets.map((set, i) => <div className="history-set" key={i}><span>{set.exercise}</span><strong>{set.reps} <small>повт.</small></strong></div>)}</div><div className="history-footer">{workout.sets.length} {plural(workout.sets.length, ['подход', 'подхода', 'подходов'])}</div></article>)}</div>}
-      </section>
-      <footer><span>SETSLY <span className="footer-dot">●</span> ТРЕНИРУЙСЯ В СВОЁМ РИТМЕ</span><span>© 2026</span></footer>
-    </main>
+      <main className="app-shell screen">
+        {storageError && <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>}
+        {screen === 'home' && (
+          <Home active={data.active} history={data.history} onStart={startWorkout} onHistory={() => {
+            setOpenLatest(false);
+            setScreen('history');
+          }} />
+        )}
+        {screen === 'workout' && (
+          <Workout
+            sets={data.current}
+            exercise={exercise}
+            onExerciseChange={setExercise}
+            reps={reps}
+            onRepsChange={setReps}
+            onAddSet={addSet}
+            onUndo={() => updateData({ ...data, current: data.current.slice(0, -1) })}
+            onFinish={finishWorkout}
+          />
+        )}
+        {screen === 'history' && <History history={data.history} openLatest={openLatest} />}
+      </main>
+    </>
   );
 }
 
