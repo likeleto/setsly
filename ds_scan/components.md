@@ -20,3 +20,7 @@
 Импорт в рабочий файл выполнен успешно. Button - Liquid Glass - Text: `Tinted=True/False`, подпись в свойстве `Label#5429:13` вложенного экземпляра Text. Row: `Height=Regular/Tall`, свойства заголовка, подзаголовка и вложенного trailing, включая detail, drill-in и checkmark. Text Field: `Placeholder`, `Focused`, `Typing`, `Value Entered`; отдельного варианта ошибки нет. Segmented control — от двух до пяти сегментов в одну строку; сетки 2 × 2 нет. Picker Button имеет `Size=Small/Large` и `Selected=True/False`; встроенной подписи нет. Keyboard имеет только `Default` и `Shift`; цифрового варианта не обнаружено.
 
 Для выбора упражнения согласована замена Picker Button на четыре Row с checkmark: Picker Button оказался цветовым контролом. Цифровая клавиатура удалена по обновлённому решению; ввод расположен в нижней панели. Состояние ошибки поля и отключённые кнопки оформлены без отдельных библиотечных вариантов.
+
+## Уточнение клавиатуры iPhone
+
+Второй набор `Keyboard` содержит вариант `Type=Numbers and Punctuation`, ключ `4aec4cb9cb82bff16500fd423457f3f67599c41d`. Он используется в примере `Examples/Keyboard → Numeric`. При визуальной проверке показана цифровая сетка 3 × 4. Вариант согласован и добавлен в состояния ввода и ошибки.
