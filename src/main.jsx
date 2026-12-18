@@ -67,46 +67,85 @@ function Home({ active, history, onStart, onHistory }) {
   );
 }
 
-function SetList({ sets }) {
+function SetList({ sets, showSaved = false }) {
   return (
-    <ol className="set-list">
-      {sets.map((set, index) => (
-        <li className="set-item" key={index}>
-          <span>{set.exercise}</span>
-          <strong>{set.reps} <small>повт.</small></strong>
-        </li>
-      ))}
+    <ol className="set-list" role="list">
+      {sets.map((set, index) => {
+        const saved = showSaved && index === sets.length - 1;
+        return (
+          <li className={saved ? 'set-item set-item-saved' : 'set-item'} key={index}>
+            <span className="set-index" aria-hidden="true">{index + 1}</span>
+            <span className="set-exercise">{set.exercise}</span>
+            <strong>{set.reps}</strong>
+            <small>повт.</small>
+            {saved && <span className="saved-mark"><span className="sr-only">Записано</span></span>}
+          </li>
+        );
+      })}
     </ol>
   );
 }
 
-function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onUndo, onFinish }) {
+function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onUndo, onFinish, storageError }) {
   const value = Number(reps);
   const validReps = /^[0-9]+$/.test(reps) && Number.isSafeInteger(value) && value > 0;
+  const invalidReps = reps !== '' && !validReps;
+  const latest = sets.at(-1);
+  const [savedSet, setSavedSet] = useState(null);
+  const journal = useRef(null);
+  const input = useRef(null);
+
+  useEffect(() => {
+    if (!savedSet) return;
+    const list = journal.current;
+    const row = list.querySelector('.set-item-saved');
+    if (row) {
+      list.scrollTop += Math.max(0, row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom);
+    }
+  }, [savedSet]);
 
   function addSet(event) {
     event.preventDefault();
-    if (validReps) onAddSet({ exercise, reps: value });
+    if (!validReps) return;
+    const set = { exercise, reps: value };
+    if (onAddSet(set)) {
+      setSavedSet(set);
+      input.current.focus({ preventScroll: true });
+    }
   }
 
   return (
     <>
-      <section className="card tracker" aria-labelledby="new-set-title">
+      <section className="current-section" aria-labelledby="current-title" ref={journal}>
+        <h2 id="current-title">Подходы <span className="count-badge">{sets.length}</span></h2>
+        {latest ? <SetList sets={sets} showSaved={savedSet === latest} /> : <p className="empty-state">Подходов пока нет.</p>}
+        {latest && (
+          <div className="undo">
+            <p id="undo-target">Последний подход — {latest.exercise.toLocaleLowerCase('ru-RU')} × {latest.reps}.</p>
+            <button className="undo-button" type="button" aria-describedby="undo-target" onClick={onUndo}>
+              Удалить последний подход
+            </button>
+          </div>
+        )}
+        {storageError === 'finish' && (
+          <p className="storage-error" role="alert">Не удалось сохранить тренировку. Подходы остались на экране.</p>
+        )}
+        <button className="button button-secondary finish-button" type="button" disabled={!latest} onClick={onFinish}>
+          {storageError === 'finish' ? 'Повторить сохранение' : 'Завершить тренировку'}
+        </button>
+      </section>
+
+      <section className="tracker" aria-labelledby="new-set-title">
         <h2 id="new-set-title">Новый подход</h2>
         <form onSubmit={addSet}>
           <fieldset>
             <legend>Упражнение</legend>
             <div className="exercise-grid">
               {exercises.map((item) => (
-                <button
-                  className="exercise-option"
-                  type="button"
-                  aria-pressed={exercise === item}
-                  key={item}
-                  onClick={() => onExerciseChange(item)}
-                >
+                <label className="exercise-option" key={item}>
+                  <input type="radio" name="exercise" checked={exercise === item} onChange={() => onExerciseChange(item)} />
                   {item}
-                </button>
+                </label>
               ))}
             </div>
           </fieldset>
@@ -114,28 +153,25 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
           <div className="reps-row">
             <input
               id="reps"
+              ref={input}
               type="text"
               inputMode="numeric"
               autoComplete="off"
               placeholder="0"
               value={reps}
-              onChange={(event) => onRepsChange(event.target.value.replace(/\D/g, ''))}
+              aria-invalid={invalidReps || undefined}
+              aria-describedby={invalidReps ? 'reps-error' : undefined}
+              onChange={(event) => onRepsChange(event.target.value)}
             />
             <button className="button button-primary" type="submit" disabled={!validReps}>Добавить подход</button>
           </div>
+          {invalidReps && <p className="field-error" id="reps-error">Введите целое число больше нуля.</p>}
+          {storageError === 'add' && <p className="storage-error" role="alert">Не удалось записать подход. Проверьте настройки хранилища и попробуйте ещё раз.</p>}
         </form>
       </section>
-
-      <section className="current-section" aria-labelledby="current-title">
-        <h2 id="current-title">Подходы <span className="count-badge" aria-live="polite">{sets.length}</span></h2>
-        {sets.length > 0 ? <SetList sets={sets} /> : <p className="empty-state">Подходов пока нет.</p>}
-        {sets.length > 0 && (
-          <button className="undo-button" type="button" onClick={onUndo}>Удалить последний подход</button>
-        )}
-        <button className="button button-secondary finish-button" type="button" disabled={!sets.length} onClick={onFinish}>
-          Завершить тренировку
-        </button>
-      </section>
+      <p className="sr-only" role="status">
+        {savedSet && savedSet === latest && `Записано. ${savedSet.exercise}, ${savedSet.reps} ${plural(savedSet.reps, ['повторение', 'повторения', 'повторений'])}.`}
+      </p>
     </>
   );
 }
@@ -154,7 +190,7 @@ function History({ history, openLatest }) {
                 <time dateTime={workout.completedAt}>{dateFormat.format(date)} · {timeFormat.format(date)}</time>
                 <span>{workout.sets.length} {setLabel(workout.sets.length)}</span>
               </span>
-              <span className="history-toggle" aria-hidden="true"><span>+</span><span>−</span></span>
+              <span className="history-toggle" aria-hidden="true" />
             </summary>
             <SetList sets={workout.sets} />
           </details>
@@ -170,7 +206,7 @@ function App() {
   const [openLatest, setOpenLatest] = useState(false);
   const [exercise, setExercise] = useState(exercises[0]);
   const [reps, setReps] = useState('');
-  const [storageError, setStorageError] = useState(false);
+  const [storageError, setStorageError] = useState(null);
   const heading = useRef(null);
 
   useEffect(() => {
@@ -178,13 +214,29 @@ function App() {
     heading.current.focus({ preventScroll: true });
   }, [screen]);
 
-  function updateData(next) {
-    setData(next);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (screen !== 'workout' || !viewport) return;
+
+    function resizeWorkout() {
+      const app = document.getElementById('root');
+      app.style.setProperty('--viewport-height', viewport.scale === 1 ? `${viewport.height}px` : '100dvh');
+    }
+
+    resizeWorkout();
+    viewport.addEventListener('resize', resizeWorkout);
+    return () => viewport.removeEventListener('resize', resizeWorkout);
+  }, [screen]);
+
+  function updateData(next, action = 'storage') {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      setStorageError(false);
+      setData(next);
+      setStorageError(null);
+      return true;
     } catch {
-      setStorageError(true);
+      setStorageError(action);
+      return false;
     }
   }
 
@@ -194,14 +246,15 @@ function App() {
   }
 
   function addSet(set) {
-    updateData({ ...data, current: [...data.current, set] });
+    if (!updateData({ ...data, active: true, current: [...data.current, set] }, 'add')) return false;
     setReps('');
+    return true;
   }
 
   function finishWorkout() {
     if (!data.current.length) return;
     const workout = { completedAt: new Date().toISOString(), sets: data.current };
-    updateData({ active: false, current: [], history: [workout, ...data.history] });
+    if (!updateData({ active: false, current: [], history: [workout, ...data.history] }, 'finish')) return;
     setReps('');
     setOpenLatest(true);
     setScreen('history');
@@ -219,8 +272,8 @@ function App() {
           <h1 className={screen === 'home' ? 'brand' : undefined} ref={heading} tabIndex={-1}>{title}</h1>
         </div>
       </header>
-      <main className="app-shell screen">
-        {storageError && <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>}
+      <main className={`app-shell screen screen-${screen}`}>
+        {storageError === 'storage' && <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>}
         {screen === 'home' && (
           <Home active={data.active} history={data.history} onStart={startWorkout} onHistory={() => {
             setOpenLatest(false);
@@ -237,6 +290,7 @@ function App() {
             onAddSet={addSet}
             onUndo={() => updateData({ ...data, current: data.current.slice(0, -1) })}
             onFinish={finishWorkout}
+            storageError={storageError}
           />
         )}
         {screen === 'history' && <History history={data.history} openLatest={openLatest} />}
