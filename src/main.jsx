@@ -100,7 +100,8 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
     const list = journal.current;
     const row = list.querySelector('.set-item-saved');
     if (row) {
-      list.scrollTop += Math.max(0, row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom);
+      const visibleBottom = list.getBoundingClientRect().bottom - 8;
+      list.scrollTop += Math.max(0, row.getBoundingClientRect().bottom - visibleBottom);
     }
   }, [savedSet]);
 
