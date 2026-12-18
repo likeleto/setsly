@@ -68,7 +68,16 @@ button:disabled { cursor: not-allowed; }
 .header-content h1:focus { outline: none; }
 .header-content .brand { font-size: 1.5625rem; line-height: 1.2; }
 
+.setsly-app ion-icon {
+  display: block;
+  flex: none;
+  font-size: 20px;
+  --ionicon-stroke-width: 48px;
+}
+
 .back-button {
+  display: grid;
+  place-items: center;
   flex: 0 0 44px;
   width: 44px;
   height: 44px;
@@ -76,8 +85,6 @@ button:disabled { cursor: not-allowed; }
   border-radius: 12px;
   background: var(--surface);
   color: var(--green);
-  font-size: 22px;
-  line-height: 1;
 }
 
 .screen { padding-block: 24px max(32px, env(safe-area-inset-bottom)); }
@@ -146,7 +153,7 @@ h2 {
 .button-secondary { border-color: var(--outline); background: var(--surface); color: var(--green); }
 .button:disabled { background: var(--disabled); color: var(--on-disabled); border-color: var(--border); }
 
-#root:has(.screen-workout) {
+.setsly-app:has(.screen-workout) {
   display: flex;
   flex-direction: column;
   height: var(--viewport-height, 100dvh);
@@ -288,7 +295,7 @@ legend, .input-label {
 
 .set-item {
   display: grid;
-  grid-template-columns: minmax(2ch, auto) minmax(0, 1fr) minmax(2ch, auto) 2.6rem 14px;
+  grid-template-columns: minmax(2ch, auto) minmax(0, 1fr) minmax(2ch, auto) 2.6rem 20px;
   align-items: center;
   gap: 8px;
   min-height: 48px;
@@ -304,13 +311,8 @@ legend, .input-label {
 .set-item small, .set-index, .undo p { color: var(--muted); font-size: .875rem; }
 
 .saved-mark {
-  width: 8px;
-  height: 13px;
   justify-self: center;
-  margin-top: -3px;
-  border: solid var(--green);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  color: var(--green);
   animation: show-saved var(--set-enter);
 }
 
@@ -359,16 +361,11 @@ legend, .input-label {
 .history-summary > span { color: var(--muted); font-weight: 500; }
 
 .history-toggle {
-  flex: 0 0 9px;
-  height: 9px;
-  margin-inline: 5px;
-  border: solid var(--green);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  color: var(--green);
   transition: transform var(--state-change);
 }
 
-.history-card[open] .history-toggle { transform: rotate(225deg); }
+.history-card[open] .history-toggle { transform: rotate(180deg); }
 .history-card .set-list { margin: 0 0 12px; }
 .history-card .set-item { grid-template-columns: minmax(2ch, auto) minmax(0, 1fr) minmax(2ch, auto) 2.6rem; padding-inline: 16px; }
 
