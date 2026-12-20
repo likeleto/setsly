@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { defineCustomElement } from 'ionicons/components/ion-icon.js';
+import {
+  IonAccordion, IonAccordionGroup, IonApp, IonBadge, IonButton, IonButtons, IonCard,
+  IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonModal, IonPage,
+  IonRadio, IonRadioGroup, IonTitle, IonToolbar, setupIonicReact,
+} from '@ionic/react';
 import { arrowBackOutline, arrowForwardOutline, checkmarkOutline, chevronDownOutline } from 'ionicons/icons';
-import './styles.css';
+import '@ionic/react/css/core.css';
+import '@ionic/react/css/structure.css';
+import '@ionic/react/css/typography.css';
+import './ionic-layout.css';
 
-defineCustomElement();
+setupIonicReact({ mode: 'ios' });
 
 const STORAGE_KEY = 'setsly-workouts-v1';
 const exercises = ['Подтягивания', 'Отжимания', 'Брусья', 'Приседания'];
@@ -46,7 +53,7 @@ function Home({ active, history, onStart, onHistory }) {
 
   return (
     <>
-      <section className="card overview" aria-labelledby="stats-title">
+      <IonCard className="card overview" aria-labelledby="stats-title">
         <h2 id="stats-title">За последние 7 дней</h2>
         <div className="stats">
           <div><strong>{workoutCount}</strong><span>{plural(workoutCount, ['тренировка', 'тренировки', 'тренировок'])}</span></div>
@@ -57,14 +64,14 @@ function Home({ active, history, onStart, onHistory }) {
             <>Последняя тренировка · <time dateTime={latest.completedAt}>{dateFormat.format(new Date(latest.completedAt))}</time></>
           ) : 'Пока нет завершённых тренировок'}
         </p>
-      </section>
+      </IonCard>
       <div className="home-actions">
-        <button className="button button-primary" type="button" onClick={onStart}>
+        <IonButton className="button button-primary" type="button" onClick={onStart}>
           {active ? 'Продолжить тренировку' : 'Начать тренировку'}
-        </button>
-        <button className="button button-secondary" type="button" onClick={onHistory}>
-          История тренировок <ion-icon icon={arrowForwardOutline} aria-hidden="true" />
-        </button>
+        </IonButton>
+        <IonButton fill="outline" className="button button-secondary" type="button" onClick={onHistory}>
+          История тренировок <IonIcon icon={arrowForwardOutline} aria-hidden="true" />
+        </IonButton>
       </div>
     </>
   );
@@ -83,7 +90,7 @@ function SetList({ sets, showSaved = false }) {
             <small>повт.</small>
             {saved && (
               <>
-                <ion-icon class="saved-mark" icon={checkmarkOutline} aria-hidden="true" />
+                <IonIcon className="saved-mark" icon={checkmarkOutline} aria-hidden="true" />
                 <span className="sr-only">Записано</span>
               </>
             )}
@@ -94,24 +101,41 @@ function SetList({ sets, showSaved = false }) {
   );
 }
 
-function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onUndo, onFinish, storageError }) {
+function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onUndo, onFinish, storageError, initialPanelOpen }) {
+  const [panelOpen, setPanelOpen] = useState(initialPanelOpen);
+  const [savedSet, setSavedSet] = useState(null);
+  const savedRow = useRef(null);
+  const sheet = useRef(null);
   const value = Number(reps);
   const validReps = /^[0-9]+$/.test(reps) && Number.isSafeInteger(value) && value > 0;
   const invalidReps = reps !== '' && !validReps;
   const latest = sets.at(-1);
-  const [savedSet, setSavedSet] = useState(null);
-  const journal = useRef(null);
-  const input = useRef(null);
 
   useEffect(() => {
-    if (!savedSet) return;
-    const list = journal.current;
-    const row = list.querySelector('.set-item-saved');
-    if (row) {
-      const visibleBottom = list.getBoundingClientRect().bottom - 8;
-      list.scrollTop += Math.max(0, row.getBoundingClientRect().bottom - visibleBottom);
+    if (savedSet && !panelOpen) {
+      savedRow.current?.querySelector('.set-item-saved')?.scrollIntoView({ block: 'nearest' });
     }
-  }, [savedSet]);
+  }, [savedSet, panelOpen]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const modal = sheet.current;
+    if (!panelOpen || !viewport || !modal) return;
+
+    function resizeSheet() {
+      const bottom = viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+      modal.style.setProperty('--sheet-bottom', `${bottom}px`);
+    }
+
+    resizeSheet();
+    viewport.addEventListener('resize', resizeSheet);
+    viewport.addEventListener('scroll', resizeSheet);
+    return () => {
+      viewport.removeEventListener('resize', resizeSheet);
+      viewport.removeEventListener('scroll', resizeSheet);
+      modal.style.removeProperty('--sheet-bottom');
+    };
+  }, [panelOpen]);
 
   function addSet(event) {
     event.preventDefault();
@@ -119,65 +143,86 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
     const set = { exercise, reps: value };
     if (onAddSet(set)) {
       setSavedSet(set);
-      input.current.focus({ preventScroll: true });
+      setPanelOpen(false);
     }
   }
 
   return (
     <>
-      <section className="current-section" aria-labelledby="current-title" ref={journal}>
-        <h2 id="current-title">Подходы <span className="count-badge">{sets.length}</span></h2>
-        {latest ? <SetList sets={sets} showSaved={savedSet === latest} /> : <p className="empty-state">Подходов пока нет.</p>}
-        {latest && (
-          <div className="undo">
-            <p id="undo-target">Последний подход — {latest.exercise.toLocaleLowerCase('ru-RU')} × {latest.reps}.</p>
-            <button className="undo-button" type="button" aria-describedby="undo-target" onClick={onUndo}>
-              Удалить последний подход
-            </button>
-          </div>
-        )}
-        {storageError === 'finish' && (
-          <p className="storage-error" role="alert">Не удалось сохранить тренировку. Подходы остались на экране.</p>
-        )}
-        <button className="button button-secondary finish-button" type="button" disabled={!latest} onClick={onFinish}>
-          {storageError === 'finish' ? 'Повторить сохранение' : 'Завершить тренировку'}
-        </button>
-      </section>
+      <IonContent>
+        <main className="app-shell screen">
+          {storageError === 'storage' && <StorageError />}
+          <section className="current-section" aria-labelledby="current-title" ref={savedRow}>
+            <h2 id="current-title">Подходы <IonBadge className="count-badge">{sets.length}</IonBadge></h2>
+            {latest ? <SetList sets={sets} showSaved={savedSet === latest} /> : <p className="empty-state">Подходов пока нет.</p>}
+            {latest && (
+              <div className="undo">
+                <p id="undo-target">Последний подход — {latest.exercise.toLocaleLowerCase('ru-RU')} × {latest.reps}.</p>
+                <button className="undo-button" type="button" aria-describedby="undo-target" onClick={onUndo}>
+                  Удалить последний подход
+                </button>
+              </div>
+            )}
+            {storageError === 'finish' && (
+              <p className="storage-error" role="alert">Не удалось сохранить тренировку. Подходы остались на экране.</p>
+            )}
+            <IonButton fill="outline" className="button button-secondary finish-button" disabled={!latest} onClick={onFinish}>
+              {storageError === 'finish' ? 'Повторить сохранение' : 'Завершить тренировку'}
+            </IonButton>
+          </section>
+        </main>
+      </IonContent>
 
-      <section className="tracker" aria-labelledby="new-set-title">
-        <h2 id="new-set-title">Новый подход</h2>
-        <form onSubmit={addSet}>
-          <fieldset>
-            <legend>Упражнение</legend>
-            <div className="exercise-grid">
-              {exercises.map((item) => (
-                <label className="exercise-option" key={item}>
-                  <input type="radio" name="exercise" checked={exercise === item} onChange={() => onExerciseChange(item)} />
-                  {item}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="input-label" htmlFor="reps">Повторения</label>
-          <div className="reps-row">
-            <input
-              id="reps"
-              ref={input}
+      <IonFooter className="workout-footer ion-no-border">
+        <div className="app-shell">
+          <IonButton className="button button-primary" expand="block" onClick={() => setPanelOpen(true)}>
+            Новый подход
+          </IonButton>
+        </div>
+      </IonFooter>
+
+      <IonModal
+        ref={sheet}
+        className="set-sheet"
+        isOpen={panelOpen}
+        breakpoints={[0, 1]}
+        initialBreakpoint={1}
+        aria-labelledby="new-set-title"
+        onDidDismiss={() => setPanelOpen(false)}
+      >
+        <section className="tracker">
+          <div className="tracker-heading">
+            <h2 id="new-set-title">Новый подход</h2>
+            <IonButton fill="clear" className="close-sheet" onClick={() => setPanelOpen(false)}>Закрыть</IonButton>
+          </div>
+          <form onSubmit={addSet}>
+            <fieldset>
+              <legend id="exercise-label">Упражнение</legend>
+              <IonRadioGroup className="exercise-grid" aria-labelledby="exercise-label" value={exercise} onIonChange={(event) => onExerciseChange(event.detail.value)}>
+                {exercises.map((item) => (
+                  <IonRadio className={exercise === item ? 'exercise-option selected' : 'exercise-option'} key={item} value={item}>
+                    {item}
+                  </IonRadio>
+                ))}
+              </IonRadioGroup>
+            </fieldset>
+            <IonInput
+              className={invalidReps ? 'reps-input ion-invalid ion-touched' : 'reps-input'}
+              label="Повторения"
+              labelPlacement="stacked"
               type="text"
-              inputMode="numeric"
-              autoComplete="off"
+              inputmode="numeric"
+              autocomplete="off"
               placeholder="0"
               value={reps}
-              aria-invalid={invalidReps || undefined}
-              aria-describedby={invalidReps ? 'reps-error' : undefined}
-              onChange={(event) => onRepsChange(event.target.value)}
+              errorText="Введите целое число больше нуля."
+              onIonInput={(event) => onRepsChange(event.detail.value ?? '')}
             />
-            <button className="button button-primary" type="submit" disabled={!validReps}>Добавить подход</button>
-          </div>
-          {invalidReps && <p className="field-error" id="reps-error">Введите целое число больше нуля.</p>}
-          {storageError === 'add' && <p className="storage-error" role="alert">Не удалось записать подход. Проверьте настройки хранилища и попробуйте ещё раз.</p>}
-        </form>
-      </section>
+            {storageError === 'add' && <p className="storage-error" role="alert">Не удалось записать подход. Проверьте настройки хранилища и попробуйте ещё раз.</p>}
+            <IonButton className="button button-primary add-button" expand="block" type="submit" disabled={!validReps}>Добавить подход</IonButton>
+          </form>
+        </section>
+      </IonModal>
       <p className="sr-only" role="status">
         {savedSet && savedSet === latest && `Записано. ${savedSet.exercise}, ${savedSet.reps} ${plural(savedSet.reps, ['повторение', 'повторения', 'повторений'])}.`}
       </p>
@@ -189,57 +234,43 @@ function History({ history, openLatest }) {
   if (!history.length) return <p className="empty-state">Завершённых тренировок пока нет.</p>;
 
   return (
-    <div className="history-list">
+    <IonAccordionGroup className="history-list" multiple value={openLatest ? ['0'] : []}>
       {history.map((workout, index) => {
         const date = new Date(workout.completedAt);
         return (
-          <details className="card history-card" key={`${workout.completedAt}-${index}`} open={openLatest && index === 0}>
-            <summary>
+          <IonAccordion className="card history-card" key={`${workout.completedAt}-${index}`} value={String(index)} toggleIcon={chevronDownOutline}>
+            <IonItem slot="header" lines="none">
               <span className="history-summary">
                 <time dateTime={workout.completedAt}>{dateFormat.format(date)} · {timeFormat.format(date)}</time>
                 <span>{workout.sets.length} {setLabel(workout.sets.length)}</span>
               </span>
-              <ion-icon class="history-toggle" icon={chevronDownOutline} aria-hidden="true" />
-            </summary>
-            <SetList sets={workout.sets} />
-          </details>
+            </IonItem>
+            <div slot="content"><SetList sets={workout.sets} /></div>
+          </IonAccordion>
         );
       })}
-    </div>
+    </IonAccordionGroup>
   );
 }
 
-export default function App({ initialScreen = 'home', initialData }) {
+function StorageError() {
+  return <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>;
+}
+
+export default function App({ initialScreen = 'home', initialData, initialPanelOpen = false }) {
   const [data, setData] = useState(() => initialData ?? loadData());
   const [screen, setScreen] = useState(initialScreen);
   const [openLatest, setOpenLatest] = useState(false);
   const [exercise, setExercise] = useState(exercises[0]);
   const [reps, setReps] = useState('');
   const [storageError, setStorageError] = useState(null);
-  const app = useRef(null);
   const heading = useRef(null);
+  const content = useRef(null);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-    heading.current.focus({ preventScroll: true });
-  }, [screen]);
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (screen !== 'workout' || !viewport) return;
-
-    const appStyle = app.current.style;
-    function resizeWorkout() {
-      appStyle.setProperty('--viewport-height', viewport.scale === 1 ? `${viewport.height}px` : '100dvh');
-    }
-
-    resizeWorkout();
-    viewport.addEventListener('resize', resizeWorkout);
-    return () => {
-      viewport.removeEventListener('resize', resizeWorkout);
-      appStyle.removeProperty('--viewport-height');
-    };
-  }, [screen]);
+    content.current?.scrollToTop?.(0);
+    if (!initialPanelOpen || screen !== initialScreen) heading.current.focus({ preventScroll: true });
+  }, [screen, initialPanelOpen, initialScreen]);
 
   function updateData(next, action = 'storage') {
     try {
@@ -276,26 +307,21 @@ export default function App({ initialScreen = 'home', initialData }) {
   const title = { home: 'Setsly', workout: 'Тренировка', history: 'История' }[screen];
 
   return (
-    <div className="setsly-app" ref={app} lang="ru">
-      <header className="topbar">
-        <div className="app-shell header-content">
-          {screen !== 'home' && (
-            <button className="back-button" type="button" aria-label="Назад на главную" onClick={() => setScreen('home')}>
-              <ion-icon icon={arrowBackOutline} aria-hidden="true" />
-            </button>
-          )}
-          <h1 className={screen === 'home' ? 'brand' : undefined} ref={heading} tabIndex={-1}>{title}</h1>
-        </div>
-      </header>
-      <main className={`app-shell screen screen-${screen}`}>
-        {storageError === 'storage' && <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>}
-        {screen === 'home' && (
-          <Home active={data.active} history={data.history} onStart={startWorkout} onHistory={() => {
-            setOpenLatest(false);
-            setScreen('history');
-          }} />
-        )}
-        {screen === 'workout' && (
+    <IonApp className="setsly-app" lang="ru">
+      <IonPage>
+        <IonHeader className="topbar ion-no-border">
+          <IonToolbar>
+            {screen !== 'home' && (
+              <IonButtons slot="start">
+                <IonButton className="back-button" fill="outline" aria-label="Назад на главную" onClick={() => setScreen('home')}>
+                  <IonIcon slot="icon-only" icon={arrowBackOutline} aria-hidden="true" />
+                </IonButton>
+              </IonButtons>
+            )}
+            <IonTitle><h1 className={screen === 'home' ? 'brand' : undefined} ref={heading} tabIndex={-1}>{title}</h1></IonTitle>
+          </IonToolbar>
+        </IonHeader>
+        {screen === 'workout' ? (
           <Workout
             sets={data.current}
             exercise={exercise}
@@ -306,10 +332,22 @@ export default function App({ initialScreen = 'home', initialData }) {
             onUndo={() => updateData({ ...data, current: data.current.slice(0, -1) })}
             onFinish={finishWorkout}
             storageError={storageError}
+            initialPanelOpen={initialPanelOpen}
           />
+        ) : (
+          <IonContent key={screen} ref={content}>
+            <main className="app-shell screen">
+              {storageError === 'storage' && <StorageError />}
+              {screen === 'home' ? (
+                <Home active={data.active} history={data.history} onStart={startWorkout} onHistory={() => {
+                  setOpenLatest(false);
+                  setScreen('history');
+                }} />
+              ) : <History history={data.history} openLatest={openLatest} />}
+            </main>
+          </IonContent>
         )}
-        {screen === 'history' && <History history={data.history} openLatest={openLatest} />}
-      </main>
-    </div>
+      </IonPage>
+    </IonApp>
   );
 }

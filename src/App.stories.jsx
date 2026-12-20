@@ -38,6 +38,11 @@ export const ResumeWorkout = {
   args: { initialData: { active: true, current: sets, history } },
 };
 
+export const OlderWorkouts = {
+  name: 'Главная · тренировки старше недели',
+  args: { initialData: { ...emptyData, history: [{ completedAt: daysAgo(8), sets }] } },
+};
+
 export const EmptyWorkout = {
   name: 'Тренировка · пустой журнал',
   args: {
@@ -52,6 +57,11 @@ export const WorkoutWithSets = {
     initialScreen: 'workout',
     initialData: { active: true, current: sets, history },
   },
+};
+
+export const NewSetSheet = {
+  name: 'Тренировка · панель нового подхода',
+  args: { ...EmptyWorkout.args, initialPanelOpen: true },
 };
 
 export const EmptyHistory = {
