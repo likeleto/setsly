@@ -12,15 +12,35 @@ import './ionic-layout.css';
 
 setupIonicReact({ mode: 'ios' });
 
-const STORAGE_KEY = 'setsly-workouts-v1';
+const GUEST_STORAGE_KEY = 'setsly-workouts-v1';
+const SESSION_KEY = 'setsly-mock-session-v1';
+const demoPassword = 'demo-setsly';
+const emailProfiles = [
+  { id: 'alex', email: 'alex@example.test', method: 'Тестовый вход по почте' },
+  { id: 'sam', email: 'sam@example.test', method: 'Тестовый вход по почте' },
+];
+const googleProfile = { id: 'google', email: 'google@example.test', method: 'Тестовый вход через Google' };
 const exercises = ['Подтягивания', 'Отжимания', 'Брусья', 'Приседания'];
 const emptyData = { active: false, current: [], history: [] };
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
-function loadData() {
+function loadProfile() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    const id = localStorage.getItem(SESSION_KEY);
+    return [...emailProfiles, googleProfile].find((profile) => profile.id === id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function workoutStorageKey(profile) {
+  return profile ? `setsly-workouts-v1:${profile.id}` : GUEST_STORAGE_KEY;
+}
+
+function loadData(profile) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(workoutStorageKey(profile)));
     if (saved && Array.isArray(saved.current) && Array.isArray(saved.history)) {
       return { ...saved, active: saved.active === true || saved.current.length > 0 };
     }
@@ -257,13 +277,79 @@ function StorageError() {
   return <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>;
 }
 
+function Login({ onLogin }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState(null);
+
+  function signIn(profile) {
+    if (!onLogin(profile)) setError('Не удалось сохранить вход. Попробуйте ещё раз.');
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const profile = emailProfiles.find((item) => item.email === email.trim().toLowerCase());
+    if (!profile || password !== demoPassword) {
+      setError('Проверьте тестовую почту и пароль.');
+      return;
+    }
+    signIn(profile);
+  }
+
+  return (
+    <form className="login-form" onSubmit={submit} autoComplete="off">
+      <div className="card auth-info">
+        <h2>Тестовый вход</h2>
+        <p>Почта: {emailProfiles[0].email} или {emailProfiles[1].email}</p>
+        <p>Пароль: {demoPassword}</p>
+      </div>
+      <label className="login-field">
+        Почта
+        <input type="email" name="email" autoCapitalize="none" spellCheck={false}
+          value={email} onChange={(event) => { setEmail(event.target.value); setError(null); }} required />
+      </label>
+      <label className="login-field">
+        Пароль
+        <input type="password" name="password" autoComplete="off"
+          value={password} onChange={(event) => { setPassword(event.target.value); setError(null); }} required />
+      </label>
+      {error && <p className="storage-error" role="alert">{error}</p>}
+      <IonButton className="button button-primary" type="submit" disabled={!email.trim() || !password}>Войти</IonButton>
+      <IonButton fill="outline" className="button button-secondary" type="button" onClick={() => signIn(googleProfile)}>
+        Войти через Google
+      </IonButton>
+    </form>
+  );
+}
+
+function Account({ profile, onLogout }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div className="account-actions">
+      <div className="card auth-info">
+        <h2>{profile.email}</h2>
+        <p>{profile.method}</p>
+      </div>
+      {failed && <p className="storage-error" role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
+      <IonButton fill="outline" className="button button-secondary" type="button" onClick={() => {
+        if (!onLogout()) setFailed(true);
+      }}>
+        Выйти
+      </IonButton>
+    </div>
+  );
+}
+
 export default function App({ initialScreen = 'home', initialData, initialPanelOpen = false }) {
-  const [data, setData] = useState(() => initialData ?? loadData());
+  const [profile, setProfile] = useState(() => initialData === undefined ? loadProfile() : null);
+  const [data, setData] = useState(() => initialData ?? loadData(profile));
   const [screen, setScreen] = useState(initialScreen);
   const [openLatest, setOpenLatest] = useState(false);
   const [exercise, setExercise] = useState(exercises[0]);
   const [reps, setReps] = useState('');
   const [storageError, setStorageError] = useState(null);
+  const storyData = useRef(new Map());
   const heading = useRef(null);
   const content = useRef(null);
 
@@ -274,7 +360,8 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
 
   function updateData(next, action = 'storage') {
     try {
-      if (initialData === undefined) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      if (initialData === undefined) localStorage.setItem(workoutStorageKey(profile), JSON.stringify(next));
+      else storyData.current.set(profile, next);
       setData(next);
       setStorageError(null);
       return true;
@@ -304,7 +391,29 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
     setScreen('history');
   }
 
-  const title = { home: 'Setsly', workout: 'Тренировка', history: 'История' }[screen];
+  function switchProfile(nextProfile) {
+    try {
+      if (initialData === undefined) {
+        if (nextProfile) localStorage.setItem(SESSION_KEY, nextProfile.id);
+        else localStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      return false;
+    }
+
+    setProfile(nextProfile);
+    setData(initialData === undefined
+      ? loadData(nextProfile)
+      : storyData.current.get(nextProfile) ?? (nextProfile ? emptyData : initialData));
+    setScreen('home');
+    setOpenLatest(false);
+    setExercise(exercises[0]);
+    setReps('');
+    setStorageError(null);
+    return true;
+  }
+
+  const title = { home: 'Setsly', workout: 'Тренировка', history: 'История', login: 'Вход', account: 'Аккаунт' }[screen];
 
   return (
     <IonApp className="setsly-app" lang="ru">
@@ -319,6 +428,13 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
               </IonButtons>
             )}
             <IonTitle><h1 className={screen === 'home' ? 'brand' : undefined} ref={heading} tabIndex={-1}>{title}</h1></IonTitle>
+            {screen === 'home' && (
+              <IonButtons slot="end">
+                <IonButton className="profile-button" fill="outline" onClick={() => setScreen(profile ? 'account' : 'login')}>
+                  {profile ? 'Аккаунт' : 'Войти'}
+                </IonButton>
+              </IonButtons>
+            )}
           </IonToolbar>
         </IonHeader>
         {screen === 'workout' ? (
@@ -337,13 +453,16 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
         ) : (
           <IonContent key={screen} ref={content}>
             <main className="app-shell screen">
-              {storageError === 'storage' && <StorageError />}
-              {screen === 'home' ? (
+              {storageError === 'storage' && (screen === 'home' || screen === 'history') && <StorageError />}
+              {screen === 'home' && (
                 <Home active={data.active} history={data.history} onStart={startWorkout} onHistory={() => {
                   setOpenLatest(false);
                   setScreen('history');
                 }} />
-              ) : <History history={data.history} openLatest={openLatest} />}
+              )}
+              {screen === 'history' && <History history={data.history} openLatest={openLatest} />}
+              {screen === 'login' && <Login onLogin={switchProfile} />}
+              {screen === 'account' && profile && <Account profile={profile} onLogout={() => switchProfile(null)} />}
             </main>
           </IonContent>
         )}
