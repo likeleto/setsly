@@ -52,7 +52,7 @@ export const EmptyWorkout = {
 };
 
 export const WorkoutWithSets = {
-  name: 'Тренировка · записанные подходы',
+  name: 'Тренировка · список и удаление подхода',
   args: {
     initialScreen: 'workout',
     initialData: { active: true, current: sets, history },
@@ -70,9 +70,22 @@ export const EmptyHistory = {
 };
 
 export const WorkoutHistory = {
-  name: 'История · завершённые тренировки',
+  name: 'История · скруглённый список тренировок',
   args: {
     initialScreen: 'history',
     initialData: { ...emptyData, history },
+  },
+};
+
+export const LoginScreen = {
+  name: 'Вход · тестовая форма',
+  args: { initialScreen: 'login' },
+};
+
+export const AccountScreen = {
+  name: 'Аккаунт · тестовый профиль',
+  args: {
+    initialScreen: 'account',
+    initialProfile: { id: 'alex', email: 'alex@example.test', method: 'Тестовый вход по почте' },
   },
 };

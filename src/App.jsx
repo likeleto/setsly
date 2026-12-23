@@ -1,16 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  IonAccordion, IonAccordionGroup, IonApp, IonBadge, IonButton, IonButtons, IonCard,
-  IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonModal, IonPage,
-  IonRadio, IonRadioGroup, IonTitle, IonToolbar, setupIonicReact,
-} from '@ionic/react';
-import { arrowBackOutline, arrowForwardOutline, checkmarkOutline, chevronDownOutline } from 'ionicons/icons';
-import '@ionic/react/css/core.css';
-import '@ionic/react/css/structure.css';
-import '@ionic/react/css/typography.css';
-import './ionic-layout.css';
-
-setupIonicReact({ mode: 'ios' });
+import { App as KonstaApp, Page, Navbar, Button, Card, Sheet, Segmented, Stepper, Link, Badge, List, ListItem, Tabbar, TabbarLink, ToolbarPane } from 'konsta/react';
+import './styles.css';
 
 const GUEST_STORAGE_KEY = 'setsly-workouts-v1';
 const SESSION_KEY = 'setsly-mock-session-v1';
@@ -21,6 +11,7 @@ const emailProfiles = [
 ];
 const googleProfile = { id: 'google', email: 'google@example.test', method: 'Тестовый вход через Google' };
 const exercises = ['Подтягивания', 'Отжимания', 'Брусья', 'Приседания'];
+const exerciseIcons = ['💪', '🙌', '🤸', '🦵'];
 const emptyData = { active: false, current: [], history: [] };
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -60,7 +51,7 @@ function setLabel(count) {
   return plural(count, ['подход', 'подхода', 'подходов']);
 }
 
-function Home({ active, history, onStart, onHistory }) {
+function Home({ active, history, onStart }) {
   const now = new Date();
   const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   const recent = history.filter(({ completedAt }) => {
@@ -73,7 +64,7 @@ function Home({ active, history, onStart, onHistory }) {
 
   return (
     <>
-      <IonCard className="card overview" aria-labelledby="stats-title">
+      <Card className="overview" aria-labelledby="stats-title">
         <h2 id="stats-title">За последние 7 дней</h2>
         <div className="stats">
           <div><strong>{workoutCount}</strong><span>{plural(workoutCount, ['тренировка', 'тренировки', 'тренировок'])}</span></div>
@@ -84,48 +75,108 @@ function Home({ active, history, onStart, onHistory }) {
             <>Последняя тренировка · <time dateTime={latest.completedAt}>{dateFormat.format(new Date(latest.completedAt))}</time></>
           ) : 'Пока нет завершённых тренировок'}
         </p>
-      </IonCard>
+      </Card>
       <div className="home-actions">
-        <IonButton className="button button-primary" type="button" onClick={onStart}>
+        <Button raised rounded className="button button-primary" type="button" onClick={onStart}>
           {active ? 'Продолжить тренировку' : 'Начать тренировку'}
-        </IonButton>
-        <IonButton fill="outline" className="button button-secondary" type="button" onClick={onHistory}>
-          История тренировок <IonIcon icon={arrowForwardOutline} aria-hidden="true" />
-        </IonButton>
+        </Button>
       </div>
     </>
   );
 }
 
-function SetList({ sets, showSaved = false }) {
+function SetList({ sets, showSaved = false, onDelete }) {
+  const [revealed, setRevealed] = useState(null);
+  const touchStart = useRef(null);
+  useEffect(() => { setRevealed(null); }, [sets.length]);
+  function remove(index) {
+    if (onDelete(index)) {
+      setRevealed(null);
+      document.getElementById('current-title')?.focus({ preventScroll: true });
+    }
+  }
   return (
-    <ol className="set-list" role="list">
+    <List className="set-list" strong dividers>
       {sets.map((set, index) => {
         const saved = showSaved && index === sets.length - 1;
+        const open = revealed === index;
+        const deleteLabel = `Удалить подход ${index + 1}: ${set.exercise}, ${set.reps} повторений`;
         return (
-          <li className={saved ? 'set-item set-item-saved' : 'set-item'} key={index}>
-            <span className="set-index" aria-hidden="true">{index + 1}</span>
-            <span className="set-exercise">{set.exercise}</span>
-            <strong>{set.reps}</strong>
-            <small>повт.</small>
-            {saved && (
-              <>
-                <IonIcon className="saved-mark" icon={checkmarkOutline} aria-hidden="true" />
-                <span className="sr-only">Записано</span>
-              </>
-            )}
-          </li>
+          <ListItem key={index} className={`swipe-row${saved ? ' set-item-saved' : ''}${open ? ' swipe-row-open' : ''}`}
+            contentClassName="swipe-content"
+            title={<span className="set-exercise">{index + 1} · {set.exercise}</span>}
+            after={<span className="set-after"><strong>{set.reps}</strong> повт. {saved && <span className="saved-mark" aria-label="Записано">✓</span>}</span>}
+            onTouchStart={onDelete ? (event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; } : undefined}
+            onTouchEnd={onDelete ? (event) => {
+              if (!touchStart.current) return;
+              const dx = event.changedTouches[0].clientX - touchStart.current.x;
+              const dy = event.changedTouches[0].clientY - touchStart.current.y;
+              if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) setRevealed(dx < 0 ? index : null);
+              touchStart.current = null;
+            } : undefined}
+            onTouchCancel={() => { touchStart.current = null; }}>
+            {onDelete && <button className={open ? 'delete-set' : 'delete-set delete-set-hidden'} type="button"
+              aria-label={deleteLabel} onFocus={() => setRevealed(index)} onClick={() => remove(index)}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
+            </button>}
+          </ListItem>
         );
       })}
-    </ol>
+    </List>
   );
 }
 
-function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onUndo, onFinish, storageError, initialPanelOpen }) {
+function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onDelete, onFinish, storageError, initialPanelOpen }) {
   const [panelOpen, setPanelOpen] = useState(initialPanelOpen);
   const [savedSet, setSavedSet] = useState(null);
   const savedRow = useRef(null);
   const sheet = useRef(null);
+  const openButton = useRef(null);
+  const touchStart = useRef(null);
+  const stepper = useRef(null);
+  useEffect(() => {
+    const control = stepper.current;
+    if (!control) return;
+    const [minus, plus] = control.querySelectorAll('[role="button"]');
+    const input = control.querySelector('input');
+    minus.setAttribute('aria-label', 'Уменьшить количество повторений');
+    plus.setAttribute('aria-label', 'Увеличить количество повторений');
+    minus.setAttribute('aria-disabled', String(!validReps || value <= 1));
+    plus.setAttribute('aria-disabled', String(validReps && value >= Number.MAX_SAFE_INTEGER));
+    input.setAttribute('aria-label', 'Повторения');
+    input.setAttribute('inputmode', 'numeric');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('aria-invalid', String(invalidReps));
+    if (invalidReps) input.setAttribute('aria-describedby', 'reps-error');
+    else input.removeAttribute('aria-describedby');
+  });
+  function closePanel() {
+    setPanelOpen(false);
+    requestAnimationFrame(() => openButton.current?.focus());
+  }
+  function onTouchStart(event) { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }
+  function onTouchEnd(event) {
+    if (!touchStart.current) return;
+    const dx = event.changedTouches[0].clientX - touchStart.current.x;
+    const dy = event.changedTouches[0].clientY - touchStart.current.y;
+    if (dy > 70 && dy > Math.abs(dx)) closePanel();
+    touchStart.current = null;
+  }
+  useEffect(() => {
+    if (!panelOpen) return;
+    const previous = document.activeElement;
+    const timer = setTimeout(() => sheet.current?.querySelector('button')?.focus(), 50);
+    function keydown(event) {
+      if (event.key === 'Escape') { event.preventDefault(); closePanel(); }
+      if (event.key !== 'Tab') return;
+      const items = [...sheet.current.querySelectorAll('button:not(:disabled), input:not(:disabled), [href], [role=button][tabindex="0"]')];
+      if (!items.length) return;
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1).focus(); }
+      else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
+    }
+    document.addEventListener('keydown', keydown);
+    return () => { clearTimeout(timer); document.removeEventListener('keydown', keydown); if (!openButton.current) previous?.focus?.(); };
+  }, [panelOpen]);
   const value = Number(reps);
   const validReps = /^[0-9]+$/.test(reps) && Number.isSafeInteger(value) && value > 0;
   const invalidReps = reps !== '' && !validReps;
@@ -163,86 +214,75 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
     const set = { exercise, reps: value };
     if (onAddSet(set)) {
       setSavedSet(set);
-      setPanelOpen(false);
+      closePanel();
     }
   }
 
   return (
     <>
-      <IonContent>
+      <div className="content-scroll">
         <main className="app-shell screen">
           {storageError === 'storage' && <StorageError />}
           <section className="current-section" aria-labelledby="current-title" ref={savedRow}>
-            <h2 id="current-title">Подходы <IonBadge className="count-badge">{sets.length}</IonBadge></h2>
-            {latest ? <SetList sets={sets} showSaved={savedSet === latest} /> : <p className="empty-state">Подходов пока нет.</p>}
-            {latest && (
-              <div className="undo">
-                <p id="undo-target">Последний подход — {latest.exercise.toLocaleLowerCase('ru-RU')} × {latest.reps}.</p>
-                <button className="undo-button" type="button" aria-describedby="undo-target" onClick={onUndo}>
-                  Удалить последний подход
-                </button>
-              </div>
-            )}
+            <h2 id="current-title" tabIndex={-1}>Подходы <Badge>{sets.length}</Badge></h2>
+            {latest ? <SetList sets={sets} showSaved={savedSet === latest} onDelete={onDelete} /> : <p className="empty-state">Подходов пока нет.</p>}
             {storageError === 'finish' && (
               <p className="storage-error" role="alert">Не удалось сохранить тренировку. Подходы остались на экране.</p>
             )}
-            <IonButton fill="outline" className="button button-secondary finish-button" disabled={!latest} onClick={onFinish}>
+            <Button raised rounded outline className="button button-secondary finish-button" disabled={!latest} onClick={onFinish}>
               {storageError === 'finish' ? 'Повторить сохранение' : 'Завершить тренировку'}
-            </IonButton>
+            </Button>
+            <Button raised rounded ref={openButton} className="button button-primary new-set-button" onClick={() => setPanelOpen(true)}>
+              Новый подход
+            </Button>
           </section>
         </main>
-      </IonContent>
+      </div>
 
-      <IonFooter className="workout-footer ion-no-border">
-        <div className="app-shell">
-          <IonButton className="button button-primary" expand="block" onClick={() => setPanelOpen(true)}>
-            Новый подход
-          </IonButton>
-        </div>
-      </IonFooter>
-
-      <IonModal
-        ref={sheet}
-        className="set-sheet"
-        isOpen={panelOpen}
-        breakpoints={[0, 1]}
-        initialBreakpoint={1}
-        aria-labelledby="new-set-title"
-        onDidDismiss={() => setPanelOpen(false)}
-      >
+      <Sheet ref={sheet} className="set-sheet" opened={panelOpen} onBackdropClick={closePanel}
+        role="dialog" aria-modal="true" aria-labelledby="new-set-title" inert={!panelOpen}>
         <section className="tracker">
-          <div className="tracker-heading">
+          <div className="sheet-handle" aria-hidden="true" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}><span /></div>
+          <div className="tracker-heading" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             <h2 id="new-set-title">Новый подход</h2>
-            <IonButton fill="clear" className="close-sheet" onClick={() => setPanelOpen(false)}>Закрыть</IonButton>
+            <Button clear inline onClick={closePanel}>Закрыть</Button>
           </div>
           <form onSubmit={addSet}>
             <fieldset>
-              <legend id="exercise-label">Упражнение</legend>
-              <IonRadioGroup className="exercise-grid" aria-labelledby="exercise-label" value={exercise} onIonChange={(event) => onExerciseChange(event.detail.value)}>
-                {exercises.map((item) => (
-                  <IonRadio className={exercise === item ? 'exercise-option selected' : 'exercise-option'} key={item} value={item}>
-                    {item}
-                  </IonRadio>
-                ))}
-              </IonRadioGroup>
+              <legend>Упражнение · {exercise}</legend>
+              <div className="exercise-segments" role="radiogroup" aria-label="Упражнение" onKeyDown={(event) => {
+                const directions = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+                if (!directions[event.key]) return;
+                event.preventDefault();
+                const next = (exercises.indexOf(exercise) + directions[event.key] + exercises.length) % exercises.length;
+                onExerciseChange(exercises[next]);
+                event.currentTarget.querySelectorAll('[role="radio"]')[next]?.focus();
+              }}>
+                <Segmented raised rounded>
+                  {exercises.map((item, index) => <Button key={item} type="button" segmented segmentedActive={exercise === item}
+                    role="radio" aria-label={item} aria-checked={exercise === item} tabIndex={exercise === item ? 0 : -1}
+                    onClick={() => onExerciseChange(item)}><span aria-hidden="true">{exerciseIcons[index]}</span></Button>)}
+                </Segmented>
+              </div>
             </fieldset>
-            <IonInput
-              className={invalidReps ? 'reps-input ion-invalid ion-touched' : 'reps-input'}
-              label="Повторения"
-              labelPlacement="stacked"
-              type="text"
-              inputmode="numeric"
-              autocomplete="off"
-              placeholder="0"
-              value={reps}
-              errorText="Введите целое число больше нуля."
-              onIonInput={(event) => onRepsChange(event.detail.value ?? '')}
-            />
+            <div className="reps-control">
+              <span className="reps-label">Повторения</span>
+              <Stepper ref={stepper} large raised rounded input inputType="text" inputPlaceholder="0" value={reps}
+                onInput={(event) => onRepsChange(event.target.value)}
+                onMinus={() => { if (validReps && value > 1) onRepsChange(String(value - 1)); }}
+                onPlus={() => { if (!validReps) onRepsChange('1'); else if (value < Number.MAX_SAFE_INTEGER) onRepsChange(String(value + 1)); }}
+                onKeyDown={(event) => {
+                  if (event.target.getAttribute('role') !== 'button' || !['Enter', ' '].includes(event.key)) return;
+                  event.preventDefault();
+                  event.target.click();
+                }} />
+              {invalidReps && <p id="reps-error" className="storage-error" role="alert">Введите целое число больше нуля.</p>}
+            </div>
             {storageError === 'add' && <p className="storage-error" role="alert">Не удалось записать подход. Проверьте настройки хранилища и попробуйте ещё раз.</p>}
-            <IonButton className="button button-primary add-button" expand="block" type="submit" disabled={!validReps}>Добавить подход</IonButton>
+            <Button raised rounded className="add-button" type="submit" disabled={!validReps}>Добавить подход</Button>
           </form>
         </section>
-      </IonModal>
+      </Sheet>
       <p className="sr-only" role="status">
         {savedSet && savedSet === latest && `Записано. ${savedSet.exercise}, ${savedSet.reps} ${plural(savedSet.reps, ['повторение', 'повторения', 'повторений'])}.`}
       </p>
@@ -251,26 +291,23 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
 }
 
 function History({ history, openLatest }) {
+  const [expanded, setExpanded] = useState(() => new Set(openLatest ? [0] : []));
   if (!history.length) return <p className="empty-state">Завершённых тренировок пока нет.</p>;
-
-  return (
-    <IonAccordionGroup className="history-list" multiple value={openLatest ? ['0'] : []}>
-      {history.map((workout, index) => {
-        const date = new Date(workout.completedAt);
-        return (
-          <IonAccordion className="card history-card" key={`${workout.completedAt}-${index}`} value={String(index)} toggleIcon={chevronDownOutline}>
-            <IonItem slot="header" lines="none">
-              <span className="history-summary">
-                <time dateTime={workout.completedAt}>{dateFormat.format(date)} · {timeFormat.format(date)}</time>
-                <span>{workout.sets.length} {setLabel(workout.sets.length)}</span>
-              </span>
-            </IonItem>
-            <div slot="content"><SetList sets={workout.sets} /></div>
-          </IonAccordion>
-        );
-      })}
-    </IonAccordionGroup>
-  );
+  return <List strong inset dividers className="history-list">{history.map((workout, index) => {
+    const date = new Date(workout.completedAt);
+    const open = expanded.has(index);
+    return <React.Fragment key={`${workout.completedAt}-${index}`}>
+      <ListItem link linkComponent="button" chevron={false} contentClassName="history-toggle"
+        linkProps={{ type: 'button', 'aria-expanded': open, onClick: () => setExpanded((old) => {
+          const next = new Set(old); if (next.has(index)) next.delete(index); else next.add(index); return next;
+        }) }}
+        title={<time dateTime={workout.completedAt}>{dateFormat.format(date)} · {timeFormat.format(date)}</time>}
+        after={<span className="history-detail">{workout.sets.length} {setLabel(workout.sets.length)} <svg className={open ? "history-chevron history-chevron-open" : "history-chevron"} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>} />
+      {open && workout.sets.map((set, setIndex) => <ListItem key={setIndex} className="history-set"
+        title={<span className="set-exercise">{setIndex + 1} · {set.exercise}</span>}
+        after={<span className="set-after"><strong>{set.reps}</strong> повт.</span>} />)}
+    </React.Fragment>;
+  })}</List>;
 }
 
 function StorageError() {
@@ -314,10 +351,10 @@ function Login({ onLogin }) {
           value={password} onChange={(event) => { setPassword(event.target.value); setError(null); }} required />
       </label>
       {error && <p className="storage-error" role="alert">{error}</p>}
-      <IonButton className="button button-primary" type="submit" disabled={!email.trim() || !password}>Войти</IonButton>
-      <IonButton fill="outline" className="button button-secondary" type="button" onClick={() => signIn(googleProfile)}>
+      <Button raised rounded className="button button-primary" type="submit" disabled={!email.trim() || !password}>Войти</Button>
+      <Button raised rounded outline className="button button-secondary" type="button" onClick={() => signIn(googleProfile)}>
         Войти через Google
-      </IonButton>
+      </Button>
     </form>
   );
 }
@@ -332,17 +369,22 @@ function Account({ profile, onLogout }) {
         <p>{profile.method}</p>
       </div>
       {failed && <p className="storage-error" role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
-      <IonButton fill="outline" className="button button-secondary" type="button" onClick={() => {
+      <Button raised rounded outline className="button button-secondary" type="button" onClick={() => {
         if (!onLogout()) setFailed(true);
       }}>
         Выйти
-      </IonButton>
+      </Button>
     </div>
   );
 }
 
-export default function App({ initialScreen = 'home', initialData, initialPanelOpen = false }) {
-  const [profile, setProfile] = useState(() => initialData === undefined ? loadProfile() : null);
+function TabIcon({ name }) {
+  const icons = { home: '🏠', workout: '💪', history: '🕘' };
+  return <span className="tab-emoji" aria-hidden="true">{icons[name]}</span>;
+}
+
+export default function App({ initialScreen = 'home', initialData, initialPanelOpen = false, initialProfile = null }) {
+  const [profile, setProfile] = useState(() => initialData === undefined ? loadProfile() : initialProfile);
   const [data, setData] = useState(() => initialData ?? loadData(profile));
   const [screen, setScreen] = useState(initialScreen);
   const [openLatest, setOpenLatest] = useState(false);
@@ -354,8 +396,8 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
   const content = useRef(null);
 
   useEffect(() => {
-    content.current?.scrollToTop?.(0);
-    if (!initialPanelOpen || screen !== initialScreen) heading.current.focus({ preventScroll: true });
+    content.current?.scrollTo?.(0, 0);
+    if (!initialPanelOpen || screen !== initialScreen) heading.current?.focus({ preventScroll: true });
   }, [screen, initialPanelOpen, initialScreen]);
 
   function updateData(next, action = 'storage') {
@@ -416,57 +458,42 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
   const title = { home: 'Setsly', workout: 'Тренировка', history: 'История', login: 'Вход', account: 'Аккаунт' }[screen];
 
   return (
-    <IonApp className="setsly-app" lang="ru">
-      <IonPage>
-        <IonHeader className="topbar ion-no-border">
-          <IonToolbar>
-            {screen !== 'home' && (
-              <IonButtons slot="start">
-                <IonButton className="back-button" fill="outline" aria-label="Назад на главную" onClick={() => setScreen('home')}>
-                  <IonIcon slot="icon-only" icon={arrowBackOutline} aria-hidden="true" />
-                </IonButton>
-              </IonButtons>
-            )}
-            <IonTitle><h1 className={screen === 'home' ? 'brand' : undefined} ref={heading} tabIndex={-1}>{title}</h1></IonTitle>
-            {screen === 'home' && (
-              <IonButtons slot="end">
-                <IonButton className="profile-button" fill="outline" onClick={() => setScreen(profile ? 'account' : 'login')}>
-                  {profile ? 'Аккаунт' : 'Войти'}
-                </IonButton>
-              </IonButtons>
-            )}
-          </IonToolbar>
-        </IonHeader>
+    <KonstaApp theme="ios" dark={false} className="setsly-app" lang="ru">
+      <Page className="app-page">
+        <Navbar className="topbar" title={<h1 ref={heading} tabIndex={-1}>{title}</h1>}
+          left={screen === 'login' || screen === 'account' ? <Link onClick={() => setScreen('home')} aria-label="Назад на главную">‹ Назад</Link> : undefined}
+          right={screen === 'home' ? <Link onClick={() => setScreen(profile ? 'account' : 'login')}>{profile ? 'Аккаунт' : 'Войти'}</Link> : undefined} />
         {screen === 'workout' ? (
-          <Workout
-            sets={data.current}
-            exercise={exercise}
-            onExerciseChange={setExercise}
-            reps={reps}
-            onRepsChange={setReps}
-            onAddSet={addSet}
-            onUndo={() => updateData({ ...data, current: data.current.slice(0, -1) })}
-            onFinish={finishWorkout}
-            storageError={storageError}
-            initialPanelOpen={initialPanelOpen}
-          />
+          <Workout sets={data.current} exercise={exercise} onExerciseChange={setExercise} reps={reps}
+            onRepsChange={setReps} onAddSet={addSet}
+            onDelete={(index) => updateData({ ...data, current: data.current.filter((_, itemIndex) => itemIndex !== index) })}
+            onFinish={finishWorkout} storageError={storageError} initialPanelOpen={initialPanelOpen} />
         ) : (
-          <IonContent key={screen} ref={content}>
+          <div className="content-scroll" key={screen} ref={content}>
             <main className="app-shell screen">
               {storageError === 'storage' && (screen === 'home' || screen === 'history') && <StorageError />}
-              {screen === 'home' && (
-                <Home active={data.active} history={data.history} onStart={startWorkout} onHistory={() => {
-                  setOpenLatest(false);
-                  setScreen('history');
-                }} />
-              )}
+              {screen === 'home' && <Home active={data.active} history={data.history} onStart={startWorkout} />}
               {screen === 'history' && <History history={data.history} openLatest={openLatest} />}
               {screen === 'login' && <Login onLogin={switchProfile} />}
               {screen === 'account' && profile && <Account profile={profile} onLogout={() => switchProfile(null)} />}
             </main>
-          </IonContent>
+          </div>
         )}
-      </IonPage>
-    </IonApp>
+        {['home', 'workout', 'history'].includes(screen) && (
+          <Tabbar labels icons className="main-tabbar" role="navigation" aria-label="Основная навигация">
+            <ToolbarPane>
+            {[['home', 'Главная'], ['workout', 'Тренировка'], ['history', 'История']].map(([tab, label]) => (
+              <TabbarLink key={tab} component="button" type="button" active={screen === tab} label={label} icon={<TabIcon name={tab} />}
+                aria-current={screen === tab ? 'page' : undefined} onClick={() => {
+                  if (tab === screen) return;
+                  if (tab === 'workout') startWorkout();
+                  else { if (tab === 'history') setOpenLatest(false); setScreen(tab); }
+                }} />
+            ))}
+            </ToolbarPane>
+          </Tabbar>
+        )}
+      </Page>
+    </KonstaApp>
   );
 }
