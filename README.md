@@ -1,15 +1,25 @@
 # Setsly
 
-Локальный трекер тренировок на Konsta UI, Tailwind CSS и Vite. Соответствия между нативными макетами и компонентами приложения описаны в [FIGMA-TO-IONIC.md](FIGMA-TO-IONIC.md).
+Трекер тренировок на Konsta UI, Tailwind CSS и Vite. Соответствия между нативными макетами и компонентами приложения описаны в [FIGMA-TO-IONIC.md](FIGMA-TO-IONIC.md).
 
 ```sh
 npm install
 npm run dev
 ```
 
-Откройте адрес из терминала в браузере. Текущая тренировка и история сохраняются в localStorage этого браузера.
+Откройте адрес из терминала в браузере. Гостевые тренировки сохраняются в `localStorage` этого браузера.
 
 Для сборки: `npm run build`.
+
+## Supabase
+
+1. Создайте проект Supabase. Включите **Enable Data API** и **Enable RLS on new tables automatically**. Оставьте **Grant API access to new tables automatically** выключенным.
+2. Выполните [SQL-миграцию](supabase/migrations/20261223000000_workout_snapshots.sql) один раз через SQL Editor. Она создаёт хранилище и выдаёт авторизованному пользователю доступ к его строке.
+3. Скопируйте `.env.example` в `.env.local` и заполните `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` из меню **Connect**. Используйте ключ `sb_publishable_…`. Перезапустите Vite. Для публикации задайте эти же переменные в окружении сборки.
+4. Для входа по почте создайте первого пользователя с паролем в **Authentication → Users**. Для входа через Google настройте провайдер по [инструкции Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). В **Authentication → URL Configuration** добавьте в **Redirect URLs** точный адрес приложения, например `http://localhost:5173/`. В Google Cloud укажите callback URL, показанный в настройках провайдера Supabase.
+5. Войдите, добавьте подход, перезагрузите страницу и проверьте его наличие. Завершите тренировку и проверьте историю после повторного входа. Для проверки изоляции войдите под вторым пользователем и убедитесь, что у него своя история.
+
+Без переменных Supabase приложение открывается в гостевом режиме. История и активная тренировка аккаунта хранятся в Supabase. Гостевые и старые тестовые записи автоматически в аккаунт не переносятся.
 
 ## Storybook
 

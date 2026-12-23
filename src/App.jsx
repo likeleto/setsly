@@ -1,45 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as KonstaApp, Page, Navbar, Button, Card, Sheet, Segmented, Stepper, Link, Badge, List, ListItem, Tabbar, TabbarLink, ToolbarPane } from 'konsta/react';
+import { supabase } from './supabase.js';
+import { emptyData, loadGuestData, loadWorkoutSnapshot, saveGuestData, saveWorkoutSnapshot } from './workoutStorage.js';
 import './styles.css';
 
-const GUEST_STORAGE_KEY = 'setsly-workouts-v1';
-const SESSION_KEY = 'setsly-mock-session-v1';
-const demoPassword = 'demo-setsly';
-const emailProfiles = [
-  { id: 'alex', email: 'alex@example.test', method: 'Тестовый вход по почте' },
-  { id: 'sam', email: 'sam@example.test', method: 'Тестовый вход по почте' },
-];
-const googleProfile = { id: 'google', email: 'google@example.test', method: 'Тестовый вход через Google' };
 const exercises = ['Подтягивания', 'Отжимания', 'Брусья', 'Приседания'];
 const exerciseIcons = ['💪', '🙌', '🤸', '🦵'];
-const emptyData = { active: false, current: [], history: [] };
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-
-function loadProfile() {
-  try {
-    const id = localStorage.getItem(SESSION_KEY);
-    return [...emailProfiles, googleProfile].find((profile) => profile.id === id) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function workoutStorageKey(profile) {
-  return profile ? `setsly-workouts-v1:${profile.id}` : GUEST_STORAGE_KEY;
-}
-
-function loadData(profile) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(workoutStorageKey(profile)));
-    if (saved && Array.isArray(saved.current) && Array.isArray(saved.history)) {
-      return { ...saved, active: saved.active === true || saved.current.length > 0 };
-    }
-  } catch {
-    return emptyData;
-  }
-  return emptyData;
-}
 
 function plural(number, forms) {
   const n = Math.abs(number) % 100;
@@ -51,7 +19,7 @@ function setLabel(count) {
   return plural(count, ['подход', 'подхода', 'подходов']);
 }
 
-function Home({ active, history, onStart }) {
+function Home({ active, history, onStart, saving }) {
   const now = new Date();
   const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   const recent = history.filter(({ completedAt }) => {
@@ -77,7 +45,7 @@ function Home({ active, history, onStart }) {
         </p>
       </Card>
       <div className="home-actions">
-        <Button raised rounded className="button button-primary" type="button" onClick={onStart}>
+        <Button raised rounded className="button button-primary" type="button" onClick={onStart} disabled={saving}>
           {active ? 'Продолжить тренировку' : 'Начать тренировку'}
         </Button>
       </div>
@@ -85,12 +53,12 @@ function Home({ active, history, onStart }) {
   );
 }
 
-function SetList({ sets, showSaved = false, onDelete }) {
+function SetList({ sets, showSaved = false, onDelete, saving }) {
   const [revealed, setRevealed] = useState(null);
   const touchStart = useRef(null);
   useEffect(() => { setRevealed(null); }, [sets.length]);
-  function remove(index) {
-    if (onDelete(index)) {
+  async function remove(index) {
+    if (await onDelete(index)) {
       setRevealed(null);
       document.getElementById('current-title')?.focus({ preventScroll: true });
     }
@@ -116,7 +84,7 @@ function SetList({ sets, showSaved = false, onDelete }) {
             } : undefined}
             onTouchCancel={() => { touchStart.current = null; }}>
             {onDelete && <button className={open ? 'delete-set' : 'delete-set delete-set-hidden'} type="button"
-              aria-label={deleteLabel} onFocus={() => setRevealed(index)} onClick={() => remove(index)}>
+              aria-label={deleteLabel} disabled={saving} onFocus={() => setRevealed(index)} onClick={() => remove(index)}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
             </button>}
           </ListItem>
@@ -126,7 +94,7 @@ function SetList({ sets, showSaved = false, onDelete }) {
   );
 }
 
-function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onDelete, onFinish, storageError, initialPanelOpen }) {
+function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSet, onDelete, onFinish, storageError, saving, onReload, initialPanelOpen }) {
   const [panelOpen, setPanelOpen] = useState(initialPanelOpen);
   const [savedSet, setSavedSet] = useState(null);
   const savedRow = useRef(null);
@@ -208,11 +176,11 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
     };
   }, [panelOpen]);
 
-  function addSet(event) {
+  async function addSet(event) {
     event.preventDefault();
-    if (!validReps) return;
+    if (!validReps || saving) return;
     const set = { exercise, reps: value };
-    if (onAddSet(set)) {
+    if (await onAddSet(set)) {
       setSavedSet(set);
       closePanel();
     }
@@ -222,17 +190,17 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
     <>
       <div className="content-scroll">
         <main className="app-shell screen">
-          {storageError === 'storage' && <StorageError />}
+          {!panelOpen && ['storage', 'conflict'].includes(storageError) && <StorageError action={storageError} onReload={onReload} />}
           <section className="current-section" aria-labelledby="current-title" ref={savedRow}>
             <h2 id="current-title" tabIndex={-1}>Подходы <Badge>{sets.length}</Badge></h2>
-            {latest ? <SetList sets={sets} showSaved={savedSet === latest} onDelete={onDelete} /> : <p className="empty-state">Подходов пока нет.</p>}
+            {latest ? <SetList sets={sets} showSaved={savedSet === latest} onDelete={onDelete} saving={saving} /> : <p className="empty-state">Подходов пока нет.</p>}
             {storageError === 'finish' && (
               <p className="storage-error" role="alert">Не удалось сохранить тренировку. Подходы остались на экране.</p>
             )}
-            <Button raised rounded outline className="button button-secondary finish-button" disabled={!latest} onClick={onFinish}>
+            <Button raised rounded outline className="button button-secondary finish-button" disabled={!latest || saving || storageError === 'conflict'} onClick={onFinish}>
               {storageError === 'finish' ? 'Повторить сохранение' : 'Завершить тренировку'}
             </Button>
-            <Button raised rounded ref={openButton} className="button button-primary new-set-button" onClick={() => setPanelOpen(true)}>
+            <Button raised rounded ref={openButton} className="button button-primary new-set-button" disabled={saving} onClick={() => setPanelOpen(true)}>
               Новый подход
             </Button>
           </section>
@@ -278,13 +246,13 @@ function Workout({ sets, exercise, onExerciseChange, reps, onRepsChange, onAddSe
                 }} />
               {invalidReps && <p id="reps-error" className="storage-error" role="alert">Введите целое число больше нуля.</p>}
             </div>
-            {storageError === 'add' && <p className="storage-error" role="alert">Не удалось записать подход. Проверьте настройки хранилища и попробуйте ещё раз.</p>}
-            <Button raised rounded className="add-button" type="submit" disabled={!validReps}>Добавить подход</Button>
+            {['add', 'conflict'].includes(storageError) && <StorageError action={storageError} onReload={onReload} />}
+            <Button raised rounded className="add-button" type="submit" disabled={!validReps || saving || storageError === 'conflict'}>Добавить подход</Button>
           </form>
         </section>
       </Sheet>
       <p className="sr-only" role="status">
-        {savedSet && savedSet === latest && `Записано. ${savedSet.exercise}, ${savedSet.reps} ${plural(savedSet.reps, ['повторение', 'повторения', 'повторений'])}.`}
+        {saving ? 'Сохраняем тренировку…' : savedSet && savedSet === latest && `Записано. ${savedSet.exercise}, ${savedSet.reps} ${plural(savedSet.reps, ['повторение', 'повторения', 'повторений'])}.`}
       </p>
     </>
   );
@@ -310,49 +278,65 @@ function History({ history, openLatest }) {
   })}</List>;
 }
 
-function StorageError() {
-  return <p className="storage-error" role="alert">Не удалось сохранить данные в браузере. Проверьте настройки хранилища.</p>;
+function StorageError({ action, onReload }) {
+  if (action === 'conflict') {
+    return (
+      <div>
+        <p className="storage-error" role="alert">Тренировка изменилась в другой вкладке или на другом устройстве. Загрузите свежие данные.</p>
+        <Button raised rounded outline className="button button-secondary" onClick={onReload}>Загрузить данные</Button>
+      </div>
+    );
+  }
+  return <p className="storage-error" role="alert">{action === 'add'
+    ? 'Не удалось записать подход. Попробуйте ещё раз.'
+    : 'Не удалось сохранить данные. Попробуйте ещё раз.'}</p>;
 }
 
-function Login({ onLogin }) {
+function Login({ onLogin, onGoogle, initialError }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(initialError);
+  const [pending, setPending] = useState(false);
 
-  function signIn(profile) {
-    if (!onLogin(profile)) setError('Не удалось сохранить вход. Попробуйте ещё раз.');
-  }
-
-  function submit(event) {
-    event.preventDefault();
-    const profile = emailProfiles.find((item) => item.email === email.trim().toLowerCase());
-    if (!profile || password !== demoPassword) {
-      setError('Проверьте тестовую почту и пароль.');
-      return;
+  async function signIn(method) {
+    if (pending) return;
+    setError(null);
+    setPending(true);
+    try {
+      await method();
+    } catch (failure) {
+      const messages = {
+        invalid_credentials: 'Проверьте почту и пароль.',
+        email_not_confirmed: 'Подтвердите почту и попробуйте ещё раз.',
+        provider_disabled: 'Вход через Google пока не настроен.',
+      };
+      setError(messages[failure?.code] ?? 'Не удалось войти. Попробуйте ещё раз.');
+    } finally {
+      setPending(false);
     }
-    signIn(profile);
   }
+
+  if (!onLogin) return <p className="empty-state">Вход станет доступен после настройки Supabase.</p>;
 
   return (
-    <form className="login-form" onSubmit={submit} autoComplete="off">
-      <div className="card auth-info">
-        <h2>Тестовый вход</h2>
-        <p>Почта: {emailProfiles[0].email} или {emailProfiles[1].email}</p>
-        <p>Пароль: {demoPassword}</p>
-      </div>
+    <form className="login-form" aria-busy={pending} onSubmit={(event) => {
+      event.preventDefault();
+      signIn(() => onLogin(email.trim(), password));
+    }}>
       <label className="login-field">
         Почта
-        <input type="email" name="email" autoCapitalize="none" spellCheck={false}
+        <input type="email" name="email" autoComplete="username" autoCapitalize="none" spellCheck={false}
           value={email} onChange={(event) => { setEmail(event.target.value); setError(null); }} required />
       </label>
       <label className="login-field">
         Пароль
-        <input type="password" name="password" autoComplete="off"
+        <input type="password" name="password" autoComplete="current-password"
           value={password} onChange={(event) => { setPassword(event.target.value); setError(null); }} required />
       </label>
+      {pending && <p className="sr-only" role="status">Выполняется вход…</p>}
       {error && <p className="storage-error" role="alert">{error}</p>}
-      <Button raised rounded className="button button-primary" type="submit" disabled={!email.trim() || !password}>Войти</Button>
-      <Button raised rounded outline className="button button-secondary" type="button" onClick={() => signIn(googleProfile)}>
+      <Button raised rounded className="button button-primary" type="submit" disabled={pending || !email.trim() || !password}>Войти</Button>
+      <Button raised rounded outline className="button button-secondary" type="button" disabled={pending} onClick={() => signIn(onGoogle)}>
         Войти через Google
       </Button>
     </form>
@@ -361,17 +345,29 @@ function Login({ onLogin }) {
 
 function Account({ profile, onLogout }) {
   const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  async function logout() {
+    if (pending) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      await onLogout();
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <div className="account-actions">
+    <div className="account-actions" aria-busy={pending}>
       <div className="card auth-info">
         <h2>{profile.email}</h2>
-        <p>{profile.method}</p>
+        <p>{profile.app_metadata?.provider === 'google' ? 'Вход через Google' : 'Вход по почте'}</p>
       </div>
       {failed && <p className="storage-error" role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
-      <Button raised rounded outline className="button button-secondary" type="button" onClick={() => {
-        if (!onLogout()) setFailed(true);
-      }}>
+      <Button raised rounded outline className="button button-secondary" type="button" disabled={pending} onClick={logout}>
         Выйти
       </Button>
     </div>
@@ -383,76 +379,164 @@ function TabIcon({ name }) {
   return <span className="tab-emoji" aria-hidden="true">{icons[name]}</span>;
 }
 
-export default function App({ initialScreen = 'home', initialData, initialPanelOpen = false, initialProfile = null }) {
-  const [profile, setProfile] = useState(() => initialData === undefined ? loadProfile() : initialProfile);
-  const [data, setData] = useState(() => initialData ?? loadData(profile));
+async function login(email, password) {
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+
+async function loginWithGoogle() {
+  const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+  const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+  if (error) throw error;
+}
+
+async function logout() {
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) throw error;
+}
+
+function oauthFailed() {
+  const { search, hash } = window.location;
+  const query = new URLSearchParams(search);
+  const fragment = new URLSearchParams(hash.slice(1));
+  return query.has('code') || query.has('error') || fragment.has('error');
+}
+
+export default function App(props) {
+  const [profile, setProfile] = useState(null);
+  const [sessionReady, setSessionReady] = useState(!supabase);
+  const [redirectFailed, setRedirectFailed] = useState(false);
+
+  useEffect(() => {
+    if (!supabase || props.initialData !== undefined) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      setProfile(session?.user ?? null);
+      if (event === 'INITIAL_SESSION') setRedirectFailed(!session && oauthFailed());
+      else if (session) setRedirectFailed(false);
+      setSessionReady(true);
+    });
+    return () => subscription.unsubscribe();
+  }, [props.initialData]);
+
+  if (props.initialData !== undefined) return <StoryApp {...props} />;
+
+  const profileKey = sessionReady ? profile?.id ?? 'guest' : 'pending';
+  return <WorkoutApp key={profileKey} profile={profile} sessionReady={sessionReady}
+    initialScreen={redirectFailed && !profile ? 'login' : 'home'}
+    loginError={redirectFailed ? 'Не удалось завершить вход через Google. Попробуйте ещё раз.' : null}
+    onLogin={supabase ? login : undefined} onGoogle={loginWithGoogle} onLogout={logout} />;
+}
+
+function StoryApp({ initialData, initialProfile = null, ...props }) {
+  const [profile, setProfile] = useState(initialProfile);
+  const snapshots = useRef(new Map([[initialProfile?.id, initialData]]));
+  const profileId = profile?.id;
+
+  const [initialScreen, setInitialScreen] = useState(props.initialScreen);
+
+  function switchProfile(next) {
+    setInitialScreen('home');
+    setProfile(next);
+  }
+
+  return <WorkoutApp {...props} initialScreen={initialScreen} key={profileId ?? 'guest'} profile={profile} sessionReady
+    initialData={snapshots.current.get(profileId) ?? emptyData}
+    saveStoryData={(data) => snapshots.current.set(profileId, data)}
+    onLogin={(email) => switchProfile({ id: email, email })}
+    onGoogle={() => switchProfile({ id: 'google', email: 'google@example.test', app_metadata: { provider: 'google' } })}
+    onLogout={() => switchProfile(null)} />;
+}
+
+function WorkoutApp({ profile, sessionReady, initialScreen = 'home', initialData, initialPanelOpen = false,
+  loginError, onLogin, onGoogle, onLogout, saveStoryData }) {
+  const cloudUserId = initialData === undefined ? profile?.id : undefined;
+  const [snapshot, setSnapshot] = useState(() => cloudUserId ? null : { data: initialData ?? loadGuestData() });
   const [screen, setScreen] = useState(initialScreen);
   const [openLatest, setOpenLatest] = useState(false);
   const [exercise, setExercise] = useState(exercises[0]);
   const [reps, setReps] = useState('');
   const [storageError, setStorageError] = useState(null);
-  const storyData = useRef(new Map());
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const writing = useRef(false);
   const heading = useRef(null);
   const content = useRef(null);
+
+  useEffect(() => {
+    if (!cloudUserId) return;
+    const controller = new AbortController();
+    loadWorkoutSnapshot(cloudUserId, controller.signal).then((loaded) => {
+      if (!controller.signal.aborted) setSnapshot(loaded);
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoadError(true);
+    });
+    return () => controller.abort();
+  }, [cloudUserId, loadAttempt]);
 
   useEffect(() => {
     content.current?.scrollTo?.(0, 0);
     if (!initialPanelOpen || screen !== initialScreen) heading.current?.focus({ preventScroll: true });
   }, [screen, initialPanelOpen, initialScreen]);
 
-  function updateData(next, action = 'storage') {
+  function reload() {
+    setStorageError(null);
+    setLoadError(false);
+    setSnapshot(null);
+    setOpenLatest(false);
+    setLoadAttempt((attempt) => attempt + 1);
+  }
+
+  async function updateData(next, action = 'storage') {
+    if (writing.current || storageError === 'conflict') return false;
+    writing.current = true;
     try {
-      if (initialData === undefined) localStorage.setItem(workoutStorageKey(profile), JSON.stringify(next));
-      else storyData.current.set(profile, next);
-      setData(next);
+      if (cloudUserId) {
+        setSaving(true);
+        const revision = await saveWorkoutSnapshot(cloudUserId, snapshot.revision, next);
+        if (revision === null) {
+          setStorageError('conflict');
+          return false;
+        }
+        setSnapshot({ data: next, revision });
+      } else {
+        if (saveStoryData) saveStoryData(next);
+        else saveGuestData(next);
+        setSnapshot({ data: next });
+      }
       setStorageError(null);
       return true;
     } catch {
       setStorageError(action);
       return false;
+    } finally {
+      writing.current = false;
+      setSaving(false);
     }
   }
 
-  function startWorkout() {
-    if (!data.active) updateData({ ...data, active: true });
+  const data = snapshot?.data;
+  const waiting = !sessionReady || !snapshot;
+
+  async function startWorkout() {
+    if (writing.current) return;
+    if (!data.active) await updateData({ ...data, active: true });
     setScreen('workout');
   }
 
-  function addSet(set) {
-    if (!updateData({ ...data, active: true, current: [...data.current, set] }, 'add')) return false;
+  async function addSet(set) {
+    if (!await updateData({ ...data, active: true, current: [...data.current, set] }, 'add')) return false;
     setReps('');
     return true;
   }
 
-  function finishWorkout() {
+  async function finishWorkout() {
     if (!data.current.length) return;
     const workout = { completedAt: new Date().toISOString(), sets: data.current };
-    if (!updateData({ active: false, current: [], history: [workout, ...data.history] }, 'finish')) return;
+    if (!await updateData({ active: false, current: [], history: [workout, ...data.history] }, 'finish')) return;
     setReps('');
     setOpenLatest(true);
     setScreen('history');
-  }
-
-  function switchProfile(nextProfile) {
-    try {
-      if (initialData === undefined) {
-        if (nextProfile) localStorage.setItem(SESSION_KEY, nextProfile.id);
-        else localStorage.removeItem(SESSION_KEY);
-      }
-    } catch {
-      return false;
-    }
-
-    setProfile(nextProfile);
-    setData(initialData === undefined
-      ? loadData(nextProfile)
-      : storyData.current.get(nextProfile) ?? (nextProfile ? emptyData : initialData));
-    setScreen('home');
-    setOpenLatest(false);
-    setExercise(exercises[0]);
-    setReps('');
-    setStorageError(null);
-    return true;
   }
 
   const title = { home: 'Setsly', workout: 'Тренировка', history: 'История', login: 'Вход', account: 'Аккаунт' }[screen];
@@ -462,30 +546,37 @@ export default function App({ initialScreen = 'home', initialData, initialPanelO
       <Page className="app-page">
         <Navbar className="topbar" title={<h1 ref={heading} tabIndex={-1}>{title}</h1>}
           left={screen === 'login' || screen === 'account' ? <Link onClick={() => setScreen('home')} aria-label="Назад на главную">‹ Назад</Link> : undefined}
-          right={screen === 'home' ? <Link onClick={() => setScreen(profile ? 'account' : 'login')}>{profile ? 'Аккаунт' : 'Войти'}</Link> : undefined} />
-        {screen === 'workout' ? (
+          right={screen === 'home' && sessionReady ? <Link onClick={() => setScreen(profile ? 'account' : 'login')}>{profile ? 'Аккаунт' : 'Войти'}</Link> : undefined} />
+        {screen === 'workout' && !waiting ? (
           <Workout sets={data.current} exercise={exercise} onExerciseChange={setExercise} reps={reps}
             onRepsChange={setReps} onAddSet={addSet}
             onDelete={(index) => updateData({ ...data, current: data.current.filter((_, itemIndex) => itemIndex !== index) })}
-            onFinish={finishWorkout} storageError={storageError} initialPanelOpen={initialPanelOpen} />
+            onFinish={finishWorkout} storageError={storageError} saving={saving} onReload={reload} initialPanelOpen={initialPanelOpen} />
         ) : (
           <div className="content-scroll" key={screen} ref={content}>
             <main className="app-shell screen">
-              {storageError === 'storage' && (screen === 'home' || screen === 'history') && <StorageError />}
-              {screen === 'home' && <Home active={data.active} history={data.history} onStart={startWorkout} />}
-              {screen === 'history' && <History history={data.history} openLatest={openLatest} />}
-              {screen === 'login' && <Login onLogin={switchProfile} />}
-              {screen === 'account' && profile && <Account profile={profile} onLogout={() => switchProfile(null)} />}
+              {waiting && ['home', 'workout', 'history'].includes(screen) && (loadError ? (
+                <>
+                  <p className="storage-error" role="alert">Не удалось загрузить тренировки.</p>
+                  <Button raised rounded outline className="button button-secondary" onClick={reload}>Повторить загрузку</Button>
+                </>
+              ) : <p className="empty-state" role="status">{sessionReady ? 'Загружаем тренировки…' : 'Проверяем сессию…'}</p>)}
+              {['storage', 'conflict'].includes(storageError) && (screen === 'home' || screen === 'history') &&
+                <StorageError action={storageError} onReload={reload} />}
+              {!waiting && screen === 'home' && <Home active={data.active} history={data.history} onStart={startWorkout} saving={saving} />}
+              {!waiting && screen === 'history' && <History history={data.history} openLatest={openLatest} />}
+              {screen === 'login' && <Login onLogin={onLogin} onGoogle={onGoogle} initialError={loginError} />}
+              {screen === 'account' && profile && <Account profile={profile} onLogout={onLogout} />}
             </main>
           </div>
         )}
-        {['home', 'workout', 'history'].includes(screen) && (
+        {!waiting && ['home', 'workout', 'history'].includes(screen) && (
           <Tabbar labels icons className="main-tabbar" role="navigation" aria-label="Основная навигация">
             <ToolbarPane>
             {[['home', 'Главная'], ['workout', 'Тренировка'], ['history', 'История']].map(([tab, label]) => (
               <TabbarLink key={tab} component="button" type="button" active={screen === tab} label={label} icon={<TabIcon name={tab} />}
-                aria-current={screen === tab ? 'page' : undefined} onClick={() => {
-                  if (tab === screen) return;
+                aria-current={screen === tab ? 'page' : undefined} disabled={saving} onClick={() => {
+                  if (tab === screen || writing.current) return;
                   if (tab === 'workout') startWorkout();
                   else { if (tab === 'history') setOpenLatest(false); setScreen(tab); }
                 }} />

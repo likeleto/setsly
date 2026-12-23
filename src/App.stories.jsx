@@ -78,14 +78,14 @@ export const WorkoutHistory = {
 };
 
 export const LoginScreen = {
-  name: 'Вход · тестовая форма',
+  name: 'Вход · почта и Google',
   args: { initialScreen: 'login' },
 };
 
 export const AccountScreen = {
-  name: 'Аккаунт · тестовый профиль',
+  name: 'Аккаунт · вход по почте',
   args: {
     initialScreen: 'account',
-    initialProfile: { id: 'alex', email: 'alex@example.test', method: 'Тестовый вход по почте' },
+    initialProfile: { id: 'alex', email: 'alex@example.test' },
   },
 };

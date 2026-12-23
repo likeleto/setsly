@@ -8,7 +8,7 @@
 
 ## Проект и документы
 
-Приложение на React, Ionic React (iOS) и Vite рассчитано на iPhone. Основная логика — в [src/App.jsx](src/App.jsx), примеры — в [src/App.stories.jsx](src/App.stories.jsx). Тренировки и тестовая сессия хранятся в `localStorage` профиля браузера и origin; настоящих аккаунтов, сервера хранения и синхронизации нет. Storybook использует данные в памяти.
+Приложение на React, Konsta UI (iOS) и Vite рассчитано на iPhone. Основная логика — в [src/App.jsx](src/App.jsx), примеры — в [src/App.stories.jsx](src/App.stories.jsx). Гость хранит тренировки в `localStorage` профиля браузера и origin. Для аккаунтов используются Supabase Auth и PostgreSQL. [Настройка Supabase](README.md#supabase). Storybook использует данные в памяти.
 
 - [PRD.md](PRD.md) — требования и приоритеты; [usm.md](usm.md) — истории; [userflow.md](userflow.md) — переходы.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — реализация, данные, ограничения и планы.
