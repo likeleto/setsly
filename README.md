@@ -11,6 +11,14 @@ npm run dev
 
 Для сборки: `npm run build`.
 
+## GitHub Pages
+
+1. Опубликуйте ветку `main` в репозитории на GitHub.
+2. Откройте **Settings → Pages**, в разделе **Build and deployment** выберите **Source → GitHub Actions**.
+3. В **Actions → Deploy Setsly to GitHub Pages** нажмите **Run workflow** для `main`. Следующие пуши в `main` запустят публикацию автоматически. Адрес сайта появится в результате деплоя.
+
+Workflow берёт путь сайта из настроек Pages и передаёт его в Vite при сборке. Чтобы включить аккаунты, добавьте `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` в **Settings → Secrets and variables → Actions → Variables** перед запуском. Для входа через Google добавьте полный адрес опубликованного сайта с завершающим `/` в **Authentication → URL Configuration → Redirect URLs** в Supabase.
+
 ## Примеры тестов
 
 `npm test` запускает оба примера встроенным тестовым модулем Node.js, без дополнительных библиотек. Отдельно: `npm run test:unit` и `npm run test:smoke`.
