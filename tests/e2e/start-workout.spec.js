@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('гость может начать тренировку', async ({ page }) => {
   // Playwright открывает приложение в новом профиле браузера.
-  await page.goto('/');
+  await page.goto('./');
 
   // Нажимаем кнопку так же, как это сделал бы пользователь.
   await page.getByRole('button', { name: 'Начать тренировку' }).click();

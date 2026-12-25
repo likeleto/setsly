@@ -17,7 +17,7 @@ npm run dev
 2. Откройте **Settings → Pages**, в разделе **Build and deployment** выберите **Source → GitHub Actions**.
 3. В **Actions → Deploy Setsly to GitHub Pages** нажмите **Run workflow** для `main`. Следующие пуши в `main` запустят публикацию автоматически. Адрес сайта появится в результате деплоя.
 
-Workflow устанавливает Chromium и запускает unit-тесты и Playwright отдельными шагами. Если проверка падает, публикация останавливается. После тестов workflow выполняет только скрипт сборки через `npm run build --ignore-scripts` и передаёт в Vite путь сайта из настроек Pages.
+Workflow запускает unit-тесты, собирает сайт через `npm run build --ignore-scripts` с базовым путём из настроек Pages и публикует его. После успешного деплоя задача **Verify published site** запускает Playwright по адресу, который вернул GitHub Pages. Если проверка падает, workflow отмечается как неуспешный, а сайт остаётся опубликованным.
 
 Чтобы включить аккаунты, добавьте `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` в **Settings → Secrets and variables → Actions → Variables** перед запуском. Для входа через Google добавьте полный адрес опубликованного сайта с завершающим `/` в **Authentication → URL Configuration → Redirect URLs** в Supabase.
 
@@ -42,6 +42,8 @@ npm run test:e2e
 ```
 
 Команда автоматически запускает отдельный сервер Vite на `127.0.0.1:4187` и закрывает его после теста; этот порт должен быть свободен. Настройки находятся в [playwright.config.js](playwright.config.js). В отличие от `npm test`, эта команда запускает Chromium в фоновом режиме и требует установленного браузера.
+
+Чтобы проверить уже опубликованное приложение, передайте его адрес через `PLAYWRIGHT_TEST_BASE_URL`. Playwright откроет этот адрес без запуска локального сервера Vite.
 
 ## Supabase
 
