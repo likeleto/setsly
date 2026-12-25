@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: './tests/e2e',
   use: { baseURL: 'http://127.0.0.1:4187', browserName: 'chromium' },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4187 --strictPort',
+    command: 'npx vite --host 127.0.0.1 --port 4187 --strictPort',
     url: 'http://127.0.0.1:4187',
     reuseExistingServer: false,
     env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '' },
