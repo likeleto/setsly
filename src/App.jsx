@@ -2,22 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { App as KonstaApp, Page, Navbar, Button, Card, Sheet, Segmented, Stepper, Link, Badge, List, ListItem, Tabbar, TabbarLink, ToolbarPane } from 'konsta/react';
 import { supabase } from './supabase.js';
 import { emptyData, loadGuestData, loadWorkoutSnapshot, saveGuestData, saveWorkoutSnapshot } from './workoutStorage.js';
+import { plural, setLabel } from './plural.js';
 import './styles.css';
 
 const exercises = ['Подтягивания', 'Отжимания', 'Брусья', 'Приседания'];
 const exerciseIcons = ['💪', '🙌', '🤸', '🦵'];
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-
-function plural(number, forms) {
-  const n = Math.abs(number) % 100;
-  const last = n % 10;
-  return forms[n > 10 && n < 20 ? 2 : last === 1 ? 0 : last >= 2 && last <= 4 ? 1 : 2];
-}
-
-function setLabel(count) {
-  return plural(count, ['подход', 'подхода', 'подходов']);
-}
 
 function Home({ active, history, onStart, saving }) {
   const now = new Date();
