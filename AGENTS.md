@@ -5,6 +5,7 @@
 - `npm install` — зависимости; `npm run dev` — приложение (адрес выводит Vite, обычно порт 5173; остановка — Ctrl+C).
 - `npm run build` — проверка сборки; `npm test` — примеры unit- и smoke-теста; `npm run test:e2e` — пример браузерного теста Playwright (подготовка в README). Затронутые сценарии также проверяй вручную.
 - `npm run storybook` — каталог на `127.0.0.1:6006`; `npm run build-storybook` — его сборка.
+- Workflow GitHub Pages запускает unit-тесты и Playwright отдельными шагами, затем выполняет только скрипт сборки через `npm run build --ignore-scripts`.
 
 ## Проект и документы
 
