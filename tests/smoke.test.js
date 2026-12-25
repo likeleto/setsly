@@ -4,7 +4,11 @@ import { createServer } from 'vite';
 
 test('приложение запускается и отдаёт страницу и входной модуль', async () => {
   // Запускаем сервер на свободном локальном порту.
-  const server = await createServer({ server: { host: '127.0.0.1' }, logLevel: 'silent' });
+  const server = await createServer({
+    server: { host: '127.0.0.1' },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    logLevel: 'silent',
+  });
   try {
     await server.listen();
     const url = `http://127.0.0.1:${server.httpServer.address().port}`;
